@@ -14,6 +14,7 @@ export const GET = handle(async (req: Request) => {
     active: p.get("active") == null ? undefined : p.get("active") === "true",
     limit: p.get("limit") ? Number(p.get("limit")) : undefined,
     offset: p.get("offset") ? Number(p.get("offset")) : undefined,
+    search: p.get("search") ?? undefined,
   });
 });
 

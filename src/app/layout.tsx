@@ -1,28 +1,73 @@
 import "katex/dist/katex.min.css";
 import "./globals.css";
 import type { Metadata } from "next";
+import { Be_Vietnam_Pro } from "next/font/google";
 import Link from "next/link";
+import { Atom } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
 import { LogoutButton } from "@/components/LogoutButton";
+import { NavLinks } from "@/components/NavLinks";
 
-export const metadata: Metadata = { title: "Luyện đề Vật lý 10" };
+const font = Be_Vietnam_Pro({ subsets: ["vietnamese", "latin"], weight: ["400", "500", "600", "700"], display: "swap", variable: "--font-be-vietnam" });
+
+export const metadata: Metadata = { title: { default: "Luyện đề Vật lý 10", template: "%s · Luyện đề Vật lý 10" } };
+
+const STUDENT_LINKS = [
+  { href: "/", label: "Tổng quan" },
+  { href: "/history", label: "Lịch sử" },
+  { href: "/wrong", label: "Sổ câu sai" },
+];
+const ADMIN_LINKS = [
+  { href: "/admin", label: "Câu hỏi" },
+  { href: "/admin/import", label: "Nhập Excel" },
+  { href: "/admin/exams", label: "Đề thi" },
+];
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser().catch(() => null);
   return (
-    <html lang="vi">
-      <body>
-        <header className="border-b bg-white">
-          <nav className="mx-auto flex max-w-4xl items-center gap-4 px-4 py-3 text-sm">
-            <Link href="/" className="font-semibold">Luyện đề Lý 10</Link>
-            {user && <><Link href="/history">Lịch sử</Link><Link href="/wrong">Sổ câu sai</Link></>}
-            {user?.role === "admin" && <><Link href="/admin">Câu hỏi</Link><Link href="/admin/import">Nhập Excel</Link><Link href="/admin/exams">Đề thi</Link></>}
-            <span className="ml-auto flex items-center gap-3">
-              {user ? <><span>{user.name}</span><LogoutButton /></> : <><Link href="/login">Đăng nhập</Link><Link href="/register">Đăng ký</Link></>}
-            </span>
-          </nav>
+    <html lang="vi" className={font.variable}>
+      <body className="min-h-screen font-sans">
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4">
+            <Link href="/" className="flex h-16 shrink-0 items-center gap-2 font-bold text-slate-900">
+              <span className="grid size-8 place-items-center rounded-lg bg-brand-600 text-white"><Atom className="size-5" /></span>
+              <span>Luyện đề <span className="text-brand-600">Lý 10</span></span>
+            </Link>
+            {user && (
+              <nav className="order-last -mx-1 flex w-full min-w-0 items-center gap-1 overflow-x-auto px-1 pb-2 md:order-none md:w-auto md:flex-1 md:pb-0" aria-label="Điều hướng chính">
+                <NavLinks links={STUDENT_LINKS} />
+                {user.role === "admin" && (
+                  <>
+                    <span className="mx-2 h-5 w-px shrink-0 bg-slate-200" aria-hidden />
+                    <span className="hidden shrink-0 text-xs font-semibold tracking-wide whitespace-nowrap text-slate-400 uppercase xl:inline">Quản trị</span>
+                    <NavLinks links={ADMIN_LINKS} />
+                  </>
+                )}
+              </nav>
+            )}
+            <div className="ml-auto flex h-16 shrink-0 items-center gap-2">
+              {user ? (
+                <>
+                  <div className="hidden items-center gap-2 md:flex">
+                    <span className="grid size-8 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">{user.name.trim().charAt(0).toUpperCase()}</span>
+                    <div className="leading-tight">
+                      <p className="text-sm font-medium text-slate-900">{user.name}</p>
+                      <p className="text-xs text-slate-500">{user.role === "admin" ? "Quản trị viên" : "Học sinh"}</p>
+                    </div>
+                  </div>
+                  <LogoutButton />
+                </>
+              ) : (
+                <>
+                  <Link href="/login" className="btn-ghost">Đăng nhập</Link>
+                  <Link href="/register" className="btn">Đăng ký</Link>
+                </>
+              )}
+            </div>
+          </div>
         </header>
-        <main className="mx-auto max-w-4xl px-4 py-6">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
       </body>
     </html>
   );

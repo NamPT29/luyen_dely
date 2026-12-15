@@ -1,4 +1,4 @@
-import { and, eq, inArray, desc } from "drizzle-orm";
+import { and, eq, inArray, desc, sql } from "drizzle-orm";
 import { z } from "zod";
 import { schema } from "@/db";
 import { badRequest, notFound } from "@/lib/http";
@@ -20,7 +20,8 @@ export const manualExamSchema = z.object({
 export const matrixExamSchema = z.object({
   ...baseExam,
   matrix: z.array(z.object({
-    chapterId: z.string().uuid(),
+    /** Bo trong = lay tu moi chuong. */
+    chapterId: z.string().uuid().optional(),
     level: z.number().int().min(1).max(4).optional(),
     type: z.enum(["mcq", "tf", "numeric"]).optional(),
     count: z.number().int().min(1).max(100),
@@ -57,7 +58,7 @@ export async function createMatrixExam(ctx: Ctx, input: unknown, createdBy: stri
   const used = new Set<string>();
   for (const [i, cell] of d.matrix.entries()) {
     const conds = [
-      eq(schema.questions.chapterId, cell.chapterId),
+      cell.chapterId ? eq(schema.questions.chapterId, cell.chapterId) : undefined,
       eq(schema.questions.active, true),
       cell.level ? eq(schema.questions.level, cell.level) : undefined,
       cell.type ? eq(schema.questions.type, cell.type) : undefined,
@@ -81,6 +82,7 @@ export async function listExams(ctx: Ctx, opts: { publishedOnly: boolean }) {
   const rows = await ctx.db.select({
     id: schema.exams.id, title: schema.exams.title, durationMinutes: schema.exams.durationMinutes,
     published: schema.exams.published, createdAt: schema.exams.createdAt,
+    questionCount: sql<number>`(select count(*)::int from ${schema.examQuestions} where ${schema.examQuestions.examId} = ${schema.exams.id})`,
   }).from(schema.exams).where(opts.publishedOnly ? eq(schema.exams.published, true) : undefined).orderBy(desc(schema.exams.createdAt));
   return rows;
 }

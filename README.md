@@ -44,8 +44,17 @@ nộp bài của người đã đóng trình duyệt.
 
 ## Điểm
 
-Mặc định (sửa ở `settings`/`PUT /api/admin/settings/scoring`, hoặc riêng từng đề): trắc nghiệm 0,25; đúng/sai 1,0 với tỉ lệ
-theo số ý đúng `[0, 0.1, 0.25, 0.5, 1]`; đáp án số 0,5. Cấu hình được chốt vào bài lúc bắt đầu.
+Mặc định theo đề tốt nghiệp THPT môn Vật lí từ 2025 (18 TN + 4 Đ/S + 6 trả lời ngắn = 10 điểm): trắc nghiệm 0,25;
+đúng/sai 1,0 với tỉ lệ theo số ý đúng `[0, 0.1, 0.25, 0.5, 1]`; trả lời ngắn 0,25. Sửa ở `settings`
+(`PUT /api/admin/settings/scoring`) hoặc riêng từng đề. Cấu hình được chốt vào bài lúc bắt đầu.
+
+## Giao diện
+
+- Phòng thi chia 3 phần như đề thi thật (Phần I trắc nghiệm, Phần II đúng/sai, Phần III trả lời ngắn), bảng số câu
+  có trạng thái, đánh dấu xem lại, đồng hồ, báo trạng thái lưu, hộp xác nhận nộp nêu số câu còn trống.
+  Trên điện thoại bảng câu hỏi nằm trong thanh dưới.
+- Trang kết quả: điểm thang 10, số câu đúng/sai theo từng phần, lọc câu sai/đúng/bỏ trống.
+- Trang quản trị: tạo đề theo ma trận có nút điền sẵn cấu trúc đề TN 2025 và hiện số câu có sẵn từng dòng.
 
 ## Excel
 

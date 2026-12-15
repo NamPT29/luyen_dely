@@ -3,7 +3,7 @@ import { HttpError } from "@/lib/http";
 import { pageUser } from "@/lib/pages";
 import { ctx } from "@/lib/server";
 import { getAttemptView } from "@/services/attempts";
-import { AttemptRunner } from "@/components/AttemptRunner";
+import { AttemptRunner } from "@/components/attempt/AttemptRunner";
 
 export const dynamic = "force-dynamic";
 

@@ -62,8 +62,8 @@ describe("thi thử: không lộ đáp án trước khi nộp", () => {
     await saveAnswer(t.ctx, t.studentId, v.id, q.num, { type: "numeric", value: "987,7" });
     const done = await submitAttempt(t.ctx, t.studentId, v.id);
     expect(done.status).toBe("submitted");
-    expect(done.score).toBeCloseTo(0.25 + 0.5 + 0.5, 6);
-    expect(done.maxScore).toBeCloseTo(1.75, 6);
+    expect(done.score).toBeCloseTo(0.25 + 0.5 + 0.25, 6);
+    expect(done.maxScore).toBeCloseTo(1.5, 6);
     expect(ans(done, q.mcq).reveal).toMatchObject({ answerKey: { correct: 1 }, explanation: SECRET_EXPL, result: { status: "correct" } });
     expect(ans(done, q.tf).reveal?.result.status).toBe("partial");
   });
@@ -258,6 +258,18 @@ describe("đề theo ma trận / thủ công", () => {
     await expect(createMatrixExam(t.ctx, { title: "x", durationMinutes: 5, matrix: [{ chapterId: ch, level: 4, count: 1 }] })).rejects.toMatchObject({ status: 400 });
   });
 
+  it("ma trận không chọn chương thì lấy từ mọi chương, đủ theo dạng; danh sách đề có số câu", async () => {
+    const other = t.chapters[4]!.id;
+    const extra = await addQ(t.ctx, other, mcq("chương khác"), { type: "mcq", correct: 0 });
+    const id = await createMatrixExam(t.ctx, { title: "Mọi chương", durationMinutes: 50, matrix: [{ type: "mcq", count: 2 }, { type: "numeric", count: 1 }] });
+    const { listExams } = await import("@/services/exams");
+    const [e] = await listExams(t.ctx, { publishedOnly: false });
+    expect(e).toMatchObject({ id, questionCount: 3 });
+    await setExamPublished(t.ctx, id, true);
+    const v = await startExam(t.ctx, t.studentId, id);
+    expect(v.items.map((i) => i.questionId).sort()).toEqual([q.mcq, extra, q.num].sort());
+  });
+
   it("đề thủ công từ chối câu trùng / bị ẩn / không tồn tại", async () => {
     const { setQuestionActive } = await import("@/services/questions");
     await expect(createManualExam(t.ctx, { title: "x", durationMinutes: 5, questionIds: [q.mcq, q.mcq] })).rejects.toMatchObject({ status: 400 });
@@ -278,5 +290,30 @@ describe("đề theo ma trận / thủ công", () => {
     const done = await submitAttempt(t.ctx, t.studentId, v.id);
     expect(done.score).toBe(1 + 1.5);
     expect(done.maxScore).toBe(3);
+  });
+});
+
+describe("dashboard học sinh", () => {
+  it("thống kê, tiến độ chương, đề thi, bài đang làm; không chứa đáp án", async () => {
+    const { studentDashboard } = await import("@/services/dashboard");
+    const examId = await makeExam(30);
+    const v = await startExam(t.ctx, t.studentId, examId);
+    let d = await studentDashboard(t.ctx, t.studentId);
+    assertNoLeak(d);
+    expect(d.inProgress.map((x) => x.id)).toEqual([v.id]);
+    expect(d.exams[0]).toMatchObject({ id: examId, questionCount: 3, attempts: 0, best10: null, inProgressId: v.id });
+    expect(d.chapters.find((c) => c.id === t.chapters[1]!.id)).toMatchObject({ total: 3, done: 0 });
+
+    await saveAnswer(t.ctx, t.studentId, v.id, q.mcq, { type: "mcq", choice: 1 }); // đúng 0,25
+    await saveAnswer(t.ctx, t.studentId, v.id, q.tf, { type: "tf", answers: [false, true, false, true] }); // sai hết
+    t.advance(31 * 60_000); // hết giờ: dashboard tự nộp
+    d = await studentDashboard(t.ctx, t.studentId);
+    expect(d.inProgress).toEqual([]);
+    expect(d.exams[0]).toMatchObject({ attempts: 1, best10: 1.7, inProgressId: null }); // 0,25/1,5 -> 1,7/10
+    expect(d.stats).toMatchObject({ attemptsDone: 1, questionsDone: 3, wrongCount: 2, correctRate: 33, avgExamScore10: 1.7 });
+    expect(d.chapters.find((c) => c.id === t.chapters[1]!.id)).toMatchObject({ total: 3, done: 3, correctCount: 1 });
+
+    const book = await wrongNotebook(t.ctx, t.studentId);
+    expect(book[0]).toMatchObject({ chapterId: t.chapters[1]!.id, chapterName: t.chapters[1]!.name });
   });
 });

@@ -85,5 +85,7 @@ it("parseNumber", () => {
 });
 
 it("maxScore", () => {
-  expect(maxScore(["mcq", "mcq", "tf", "numeric"], S)).toBe(2);
+  expect(maxScore(["mcq", "mcq", "tf", "numeric"], S)).toBe(1.75);
+  // de TN 2025: 18 + 4 + 6 cau = 10 diem
+  expect(maxScore([...Array(18).fill("mcq"), ...Array(4).fill("tf"), ...Array(6).fill("numeric")], S)).toBe(10);
 });

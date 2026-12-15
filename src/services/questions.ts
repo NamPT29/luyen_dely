@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
 import { schema } from "@/db";
 import { notFound } from "@/lib/http";
 import { questionInputSchema, type QuestionInput } from "@/lib/schemas";
@@ -45,6 +45,8 @@ export async function getQuestion(ctx: Ctx, id: string) {
 
 export interface QuestionFilter {
   chapterId?: string; level?: number; type?: "mcq" | "tf" | "numeric"; active?: boolean; limit?: number; offset?: number;
+  /** Tim trong de bai. */
+  search?: string;
 }
 
 export async function listQuestions(ctx: Ctx, f: QuestionFilter = {}) {
@@ -53,6 +55,7 @@ export async function listQuestions(ctx: Ctx, f: QuestionFilter = {}) {
     f.level ? eq(q.level, f.level) : undefined,
     f.type ? eq(q.type, f.type) : undefined,
     f.active === undefined ? undefined : eq(q.active, f.active),
+    f.search?.trim() ? ilike(sql`${q.content}->>'statement'`, `%${f.search.trim().replace(/[%_\\]/g, (m) => "\\" + m)}%`) : undefined,
   ].filter((c) => c !== undefined);
   return ctx.db.select().from(q).where(and(...conds)).orderBy(desc(q.createdAt))
     .limit(Math.min(f.limit ?? 50, 200)).offset(f.offset ?? 0);
@@ -73,4 +76,10 @@ export async function activeIdsByIds(ctx: Ctx, ids: string[]) {
   if (ids.length === 0) return [];
   const rows = await ctx.db.select({ id: q.id }).from(q).where(and(inArray(q.id, ids), eq(q.active, true)));
   return rows.map((r) => r.id);
+}
+
+/** So cau theo chuong x muc x dang x trang thai (cho admin: thong ke va ma tran de). */
+export async function questionCounts(ctx: Ctx) {
+  return ctx.db.select({ chapterId: q.chapterId, level: q.level, type: q.type, active: q.active, n: count() })
+    .from(q).groupBy(q.chapterId, q.level, q.type, q.active);
 }

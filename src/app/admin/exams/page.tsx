@@ -1,14 +1,25 @@
+import type { Metadata } from "next";
 import { pageAdmin } from "@/lib/pages";
 import { ctx } from "@/lib/server";
-import { listChapters } from "@/services/questions";
+import { listChapters, questionCounts } from "@/services/questions";
 import { listExams } from "@/services/exams";
+import { getDefaultScoring } from "@/services/settings";
 import { ExamAdmin } from "@/components/admin/ExamAdmin";
+import { PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Đề thi" };
 
 export default async function Page() {
   await pageAdmin();
   const c = ctx();
-  const [chapters, exams] = await Promise.all([listChapters(c), listExams(c, { publishedOnly: false })]);
-  return <ExamAdmin chapters={chapters.map((x) => ({ id: x.id, name: x.name }))} exams={exams.map((e) => ({ id: e.id, title: e.title, durationMinutes: e.durationMinutes, published: e.published }))} />;
+  const [chapters, exams, counts, scoring] = await Promise.all([listChapters(c), listExams(c, { publishedOnly: false }), questionCounts(c), getDefaultScoring(c)]);
+  return (
+    <div>
+      <PageHeader title="Đề thi" description="Tạo đề theo ma trận (chọn ngẫu nhiên theo chương, mức độ, dạng) hoặc chọn câu thủ công. Học sinh chỉ thấy đề đã công bố." />
+      <ExamAdmin chapters={chapters.map((x) => ({ id: x.id, name: x.name }))} counts={counts.filter((r) => r.active).map(({ chapterId, level, type, n }) => ({ chapterId, level, type, n }))}
+        points={scoring.points}
+        exams={exams.map((e) => ({ id: e.id, title: e.title, durationMinutes: e.durationMinutes, published: e.published, questionCount: e.questionCount, createdAt: e.createdAt.toISOString() }))} />
+    </div>
+  );
 }

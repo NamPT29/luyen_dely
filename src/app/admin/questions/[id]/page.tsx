@@ -2,6 +2,9 @@ import { pageAdmin } from "@/lib/pages";
 import { ctx } from "@/lib/server";
 import { getQuestion, listChapters } from "@/services/questions";
 import { QuestionForm, type QuestionFormInit } from "@/components/admin/QuestionForm";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Sửa câu hỏi" };
 
 export const dynamic = "force-dynamic";
 

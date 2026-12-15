@@ -82,3 +82,17 @@ describe("file Excel", () => {
     await expect(readWorkbook(Buffer.from("not an excel file"))).rejects.toBeInstanceOf(ImportFileError);
   });
 });
+
+describe("tìm kiếm & thống kê câu hỏi (admin)", () => {
+  it("tìm theo đề bài, ký tự % được hiểu là chữ thường", async () => {
+    const t = await testCtx();
+    const { createQuestion, listQuestions, questionCounts } = await import("@/services/questions");
+    const base = { chapterId: t.chapters[0]!.id, level: 1, answerKey: { type: "mcq", correct: 0 } };
+    await createQuestion(t.ctx, { ...base, content: { type: "mcq", statement: "Vận tốc 100% ánh sáng", options: ["a", "b", "c", "d"] } });
+    await createQuestion(t.ctx, { ...base, content: { type: "mcq", statement: "Gia tốc rơi tự do", options: ["a", "b", "c", "d"] } });
+    expect((await listQuestions(t.ctx, { search: "vận TỐC" })).length).toBe(1);
+    expect((await listQuestions(t.ctx, { search: "100%" })).length).toBe(1);
+    expect((await listQuestions(t.ctx, { search: "%" })).length).toBe(1);
+    expect(await questionCounts(t.ctx)).toEqual([{ chapterId: t.chapters[0]!.id, level: 1, type: "mcq", active: true, n: 2 }]);
+  });
+});

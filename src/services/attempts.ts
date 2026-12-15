@@ -35,7 +35,10 @@ export interface AttemptView {
   id: string;
   mode: "practice" | "exam";
   status: "in_progress" | "submitted";
+  examId: string | null;
+  chapterId: string | null;
   examTitle: string | null;
+  chapterName: string | null;
   startedAt: string;
   deadlineAt: string | null;
   serverNow: string;
@@ -78,13 +81,19 @@ export function toItemView(attempt: Pick<AttemptRow, "status" | "mode">, it: Ite
 
 async function buildView(ctx: Ctx, attempt: AttemptRow, items: ItemRow[]): Promise<AttemptView> {
   let examTitle: string | null = null;
+  let chapterName: string | null = null;
   if (attempt.examId) {
     const [e] = await ctx.db.select({ title: schema.exams.title }).from(schema.exams).where(eq(schema.exams.id, attempt.examId));
     examTitle = e?.title ?? null;
   }
+  if (attempt.chapterId) {
+    const [c] = await ctx.db.select({ name: schema.chapters.name }).from(schema.chapters).where(eq(schema.chapters.id, attempt.chapterId));
+    chapterName = c?.name ?? null;
+  }
   const submitted = attempt.status === "submitted";
   return {
-    id: attempt.id, mode: attempt.mode, status: attempt.status, examTitle,
+    id: attempt.id, mode: attempt.mode, status: attempt.status,
+    examId: attempt.examId, chapterId: attempt.chapterId, examTitle, chapterName,
     startedAt: attempt.startedAt.toISOString(),
     deadlineAt: attempt.deadlineAt?.toISOString() ?? null,
     serverNow: ctx.now().toISOString(),
@@ -297,8 +306,11 @@ export async function finalizeExpiredAttempts(ctx: Ctx): Promise<number> {
 export async function listAttempts(ctx: Ctx, userId: string, limit = 50) {
   const rows = await ctx.db.select({
     id: A.id, mode: A.mode, status: A.status, startedAt: A.startedAt, submittedAt: A.submittedAt,
-    score: A.score, maxScore: A.maxScore, examTitle: schema.exams.title,
+    deadlineAt: A.deadlineAt, autoSubmitted: A.autoSubmitted,
+    score: A.score, maxScore: A.maxScore, examTitle: schema.exams.title, chapterName: schema.chapters.name,
+    questionCount: sql<number>`(select count(*)::int from ${I} where ${I.attemptId} = ${A.id})`,
   }).from(A).leftJoin(schema.exams, eq(A.examId, schema.exams.id))
+    .leftJoin(schema.chapters, eq(A.chapterId, schema.chapters.id))
     .where(eq(A.userId, userId)).orderBy(desc(A.startedAt)).limit(Math.min(limit, 200));
   // diem chi hien sau khi nop
   return rows.map((r) => (r.status === "submitted" ? r : { ...r, score: null, maxScore: null }));
@@ -307,7 +319,7 @@ export async function listAttempts(ctx: Ctx, userId: string, limit = 50) {
 interface WrongRow { questionId: string; item: ItemRow; at: Date }
 
 /** Lan lam gan nhat cua moi cau (da cham) cua hoc sinh; cau con sai/thieu diem thi nam trong so. */
-async function latestGraded(ctx: Ctx, userId: string): Promise<WrongRow[]> {
+export async function latestGraded(ctx: Ctx, userId: string): Promise<WrongRow[]> {
   const rows = await ctx.db.select({ item: I, submittedAt: A.submittedAt }).from(I)
     .innerJoin(A, eq(I.attemptId, A.id))
     .where(and(eq(A.userId, userId), isNotNull(I.result), sql`(${A.status} = 'submitted' or ${I.checkedAt} is not null)`));
@@ -328,8 +340,16 @@ async function wrongNotebookIds(ctx: Ctx, userId: string) {
 export async function wrongNotebook(ctx: Ctx, userId: string) {
   const wrong = (await latestGraded(ctx, userId)).filter((r) => r.item.result!.status !== "correct")
     .sort((a, b) => b.at.getTime() - a.at.getTime());
+  const meta = wrong.length === 0 ? [] : await ctx.db.select({
+    id: schema.questions.id, level: schema.questions.level, chapterId: schema.chapters.id, chapterName: schema.chapters.name,
+  }).from(schema.questions).innerJoin(schema.chapters, eq(schema.questions.chapterId, schema.chapters.id))
+    .where(inArray(schema.questions.id, wrong.map((w) => w.questionId)));
+  const byId = new Map(meta.map((m) => [m.id, m]));
   return wrong.map((r) => ({
     questionId: r.questionId,
+    chapterId: byId.get(r.questionId)?.chapterId ?? null,
+    chapterName: byId.get(r.questionId)?.chapterName ?? null,
+    level: byId.get(r.questionId)?.level ?? null,
     content: r.item.contentSnapshot,
     response: r.item.response,
     result: r.item.result!,

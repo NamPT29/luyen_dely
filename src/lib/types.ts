@@ -26,8 +26,9 @@ export interface Scoring {
   tfRatios: [number, number, number, number, number];
 }
 
+/** Theo de tot nghiep THPT mon Vat li tu 2025: 18 TN x 0,25 + 4 D/S x 1 + 6 tra loi ngan x 0,25 = 10 diem. */
 export const DEFAULT_SCORING: Scoring = {
-  points: { mcq: 0.25, tf: 1, numeric: 0.5 },
+  points: { mcq: 0.25, tf: 1, numeric: 0.25 },
   tfRatios: [0, 0.1, 0.25, 0.5, 1],
 };
 
