@@ -1,0 +1,55 @@
+# Luyện đề Vật lý 10 (MVP)
+
+Next.js (App Router, TypeScript) · PostgreSQL · Drizzle · Tailwind v4 · KaTeX.
+
+## Chạy thử
+
+```bash
+cp .env.example .env        # điền DATABASE_URL, SESSION_SECRET (>=32 ký tự), ADMIN_PASSWORD
+npm install
+npm run db:migrate          # áp dụng ./drizzle
+npm run db:seed             # 7 chương Lý 10 + tạo admin từ ADMIN_EMAIL/ADMIN_PASSWORD
+npm run dev
+npm test                    # chấm điểm, luồng làm bài, nhập Excel (PGlite trong bộ nhớ, không cần Postgres)
+npm run typecheck
+```
+
+Đổi schema: sửa `src/db/schema.ts` rồi `npm run db:generate`.
+Đăng ký công khai chỉ tạo tài khoản học sinh; admin chỉ tạo bằng `db:seed`.
+
+## Cấu trúc
+
+- `src/lib/grading.ts` – chấm điểm thuần (không đụng DB): trắc nghiệm, đúng/sai lũy tiến, đáp án số có dung sai.
+- `src/services/*` – nghiệp vụ nhận `Ctx {db, now, rng}` (test điều khiển được đồng hồ). Route/page chỉ gọi service.
+- `src/app/api/*` – route handler mỏng; `src/app/*` – giao diện tối thiểu.
+- `src/lib/import/*` – đọc Excel và kiểm tra từng dòng. Mẫu: `/api/admin/questions/template`.
+
+## Quy tắc không lộ đáp án
+
+1. DB tách `content` (phần hiển thị) khỏi `answer_key` + `explanation`.
+2. Học sinh chỉ nhận `AttemptView` từ `src/services/attempts.ts`; `reveal` (đáp án, lời giải, kết quả) chỉ có khi `canReveal()`:
+   bài đã nộp, hoặc bài luyện tập và câu đó đã bấm "Kiểm tra" (khi đó câu bị khóa, không sửa lại được).
+   **Đề thi thử đang làm không bao giờ có `reveal`**, `/check` trả 403.
+3. Lúc bắt đầu bài, nội dung + đáp án được chụp vào `attempt_items`; sửa/ẩn câu hỏi sau đó không làm lệch bài đang làm.
+4. Test `tests/attempts.test.ts` quét JSON trả về ở mọi bước để chắc không có đáp án/lời giải.
+
+## Thi thử
+
+Đồng hồ do server giữ (`deadline_at`). Lưu tự động từng câu; vào lại thì tiếp tục đúng bài. Hết giờ: nộp tự động khi đọc/lưu
+(ân hạn 5 giây cho độ trễ mạng); thêm job `POST /api/internal/finalize-expired` (header `x-cron-secret` = `CRON_SECRET`) để
+nộp bài của người đã đóng trình duyệt.
+
+## Điểm
+
+Mặc định (sửa ở `settings`/`PUT /api/admin/settings/scoring`, hoặc riêng từng đề): trắc nghiệm 0,25; đúng/sai 1,0 với tỉ lệ
+theo số ý đúng `[0, 0.1, 0.25, 0.5, 1]`; đáp án số 0,5. Cấu hình được chốt vào bài lúc bắt đầu.
+
+## Excel
+
+Hàng 1 là tiêu đề: `type, chapter, level, statement, a, b, c, d, answer, tolerance, tolerance_type, unit, explanation`.
+`answer`: `A-D` / `ĐSĐS` / số. Xem trước báo lỗi từng dòng-cột; nhập mặc định tất-cả-hoặc-không, hoặc bỏ qua dòng lỗi.
+
+## Chưa làm (cố ý)
+
+Giới hạn tần suất đăng nhập, đặt lại mật khẩu, phân trang UI, thống kê, xáo trộn thứ tự câu/đáp án, upload ảnh trong câu hỏi.
+`npm audit` báo `uuid` cũ do `exceljs` (mức moderate, chỉ dùng ở server khi admin nhập file).

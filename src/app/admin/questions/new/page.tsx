@@ -1,0 +1,9 @@
+import { pageAdmin } from "@/lib/pages";
+import { ctx } from "@/lib/server";
+import { listChapters } from "@/services/questions";
+import { QuestionForm } from "@/components/admin/QuestionForm";
+
+export default async function Page() {
+  await pageAdmin();
+  return <QuestionForm chapters={(await listChapters(ctx())).map((c) => ({ id: c.id, name: c.name }))} />;
+}
