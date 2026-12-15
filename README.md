@@ -7,12 +7,15 @@ Next.js (App Router, TypeScript) · PostgreSQL · Drizzle · Tailwind v4 · KaTe
 ```bash
 cp .env.example .env        # điền DATABASE_URL, SESSION_SECRET (>=32 ký tự), ADMIN_PASSWORD
 npm install
-npm run db:migrate          # áp dụng ./drizzle
+npm run db:migrate          # áp dụng ./drizzle (đọc .env như Next.js)
 npm run db:seed             # 7 chương Lý 10 + tạo admin từ ADMIN_EMAIL/ADMIN_PASSWORD
 npm run dev
 npm test                    # chấm điểm, luồng làm bài, nhập Excel (PGlite trong bộ nhớ, không cần Postgres)
 npm run typecheck
 ```
+
+Trên Windows, tạo `.env` bằng PowerShell để tránh Notepad lưu thành `.env.txt` hoặc thêm BOM:
+`Copy-Item .env.example .env` rồi sửa bằng VS Code. Next.js đọc được file thì lúc `npm run dev` sẽ in dòng `- Environments: .env`.
 
 Đổi schema: sửa `src/db/schema.ts` rồi `npm run db:generate`.
 Đăng ký công khai chỉ tạo tài khoản học sinh; admin chỉ tạo bằng `db:seed`.

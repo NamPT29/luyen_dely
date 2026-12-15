@@ -1,3 +1,4 @@
+import "./load-env.mts";
 import { DEFAULT_CHAPTERS } from "../src/db/chapters";
 import { getDb } from "../src/db";
 import { createAdmin } from "../src/services/auth";
