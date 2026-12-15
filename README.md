@@ -49,6 +49,9 @@ theo số ý đúng `[0, 0.1, 0.25, 0.5, 1]`; đáp án số 0,5. Cấu hình đ
 Hàng 1 là tiêu đề: `type, chapter, level, statement, a, b, c, d, answer, tolerance, tolerance_type, unit, explanation`.
 `answer`: `A-D` / `ĐSĐS` / số. Xem trước báo lỗi từng dòng-cột; nhập mặc định tất-cả-hoặc-không, hoặc bỏ qua dòng lỗi.
 
+Câu hỏi mẫu để thử: `data/cau-hoi-mau-ly10.xlsx` (20 câu: 10 trắc nghiệm, 5 đúng/sai, 5 đáp án số, đủ 7 chương, mức 1-4).
+Nhập ở trang Admin > Nhập Excel. Nội dung nằm ở `scripts/sample-questions.ts`; sửa xong chạy `npm run sample:xlsx` để tạo lại file.
+
 ## Chưa làm (cố ý)
 
 Giới hạn tần suất đăng nhập, đặt lại mật khẩu, phân trang UI, thống kê, xáo trộn thứ tự câu/đáp án, upload ảnh trong câu hỏi.

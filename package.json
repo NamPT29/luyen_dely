@@ -10,7 +10,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.mts",
-    "db:seed": "tsx scripts/seed.mts"
+    "db:seed": "tsx scripts/seed.mts",
+    "sample:xlsx": "tsx scripts/gen-sample-xlsx.mts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
