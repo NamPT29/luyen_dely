@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { z } from "zod";
 import { schema } from "@/db";
 import { badRequest, notFound } from "@/lib/http";
-import { parseTopicDocx, type WordParseResult } from "@/lib/import/word";
+import { imageKey, parseTopicDocx, textKey, type WordParseResult } from "@/lib/import/word";
 import type { Ctx } from "./context";
 import { latestGraded } from "./attempts";
 
@@ -20,19 +20,35 @@ export async function getImage(ctx: Ctx, id: string) {
 
 // ---------------------------------------------------------------- nhap Word
 
-/** Anh da dung lam de cua cau nao trong chuyen de nao (de bao trung khi nhap lai). */
-async function existingByHash(ctx: Ctx, hashes: string[]) {
-  if (hashes.length === 0) return new Map<string, { questionId: string; topicTitle: string | null }>();
-  const rows = await ctx.db.select({ sha: schema.images.sha256, questionId: Q.id, topicTitle: T.title })
-    .from(schema.images)
-    .innerJoin(Q, sql`${Q.content}->>'image' = ${schema.images.id}::text`)
-    .leftJoin(T, eq(Q.topicId, T.id))
-    .where(inArray(schema.images.sha256, hashes));
-  return new Map(rows.map((r) => [r.sha, { questionId: r.questionId, topicTitle: r.topicTitle }]));
+/**
+ * Cau da co trong ngan hang (de bao trung khi nhap lai), theo dau van tay:
+ * "img:<sha256>" cho de la anh chup, "txt:<hash noi dung>" cho de go chu.
+ */
+async function existingKeys(ctx: Ctx, parsed: WordParseResult) {
+  const keys = new Set<string>();
+  const qs = parsed.topics.flatMap((t) => t.questions);
+  const hashes = qs.filter((q) => q.key.startsWith("img:")).map((q) => q.image!.sha256);
+  if (hashes.length) {
+    const rows = await ctx.db.select({ sha: schema.images.sha256 }).from(schema.images)
+      .innerJoin(Q, sql`${Q.content}->>'image' = ${schema.images.id}::text and coalesce(${Q.content}->>'statement', '') = ''`)
+      .where(inArray(schema.images.sha256, hashes));
+    for (const r of rows) keys.add(imageKey(r.sha));
+  }
+  if (qs.some((q) => q.key.startsWith("txt:"))) {
+    const rows = await ctx.db.select({ content: Q.content }).from(Q)
+      .where(and(isNotNull(Q.topicId), sql`coalesce(${Q.content}->>'statement', '') <> ''`));
+    for (const r of rows) if (r.content.type === "mcq") keys.add(textKey(r.content.statement, r.content.options));
+  }
+  return keys;
 }
 
 export interface TopicImportPreview {
-  topics: { title: string; existing: boolean; questions: { number: number; answer: string; image: string; explanation: string; duplicate: boolean }[] }[];
+  topics: { title: string; existing: boolean; questions: {
+    number: number; answer: string; statement: string; options: string[];
+    /** data URL de admin soat, null neu de khong co hinh */
+    image: string | null;
+    explanation: string; duplicate: boolean;
+  }[] }[];
   warnings: WordParseResult["warnings"];
   skippedNotes: number;
   total: number;
@@ -45,13 +61,14 @@ export type TopicKind = (typeof TOPIC_KINDS)[number];
 
 export async function previewTopicImport(ctx: Ctx, buf: Buffer, chapterId: string, kind: TopicKind = "quantitative"): Promise<TopicImportPreview> {
   const parsed = await parseTopicDocx(buf);
-  const dup = await existingByHash(ctx, parsed.topics.flatMap((t) => t.questions.map((q) => q.image.sha256)));
+  const dup = await existingKeys(ctx, parsed);
   const have = new Set((await ctx.db.select({ title: T.title }).from(T).where(and(eq(T.chapterId, chapterId), eq(T.kind, kind)))).map((t) => t.title));
   const topics = parsed.topics.map((t) => ({
     title: t.title, existing: have.has(t.title),
     questions: t.questions.map((q) => ({
-      number: q.number, answer: "ABCD"[q.answer]!, explanation: q.explanation, duplicate: dup.has(q.image.sha256),
-      image: `data:${q.image.mime};base64,${q.image.data.toString("base64")}`,
+      number: q.number, answer: "ABCD"[q.answer]!, statement: q.statement, options: q.options,
+      explanation: q.explanation, duplicate: dup.has(q.key),
+      image: q.image ? `data:${q.image.mime};base64,${q.image.data.toString("base64")}` : null,
     })),
   }));
   const all = topics.flatMap((t) => t.questions);
@@ -64,7 +81,7 @@ export const topicImportOptions = z.object({
   kind: z.enum(TOPIC_KINDS).default("quantitative"),
 });
 
-/** Nhap that. Cau co anh de da co trong ngan hang thi bo qua (nhap lai file khong bi trung). */
+/** Nhap that. Cau da co trong ngan hang (cung anh de / cung noi dung chu) thi bo qua: nhap lai file khong bi trung. */
 export async function commitTopicImport(ctx: Ctx, buf: Buffer, input: unknown) {
   const opts = topicImportOptions.parse(input);
   const [chapter] = await ctx.db.select().from(schema.chapters).where(eq(schema.chapters.id, opts.chapterId));
@@ -73,7 +90,7 @@ export async function commitTopicImport(ctx: Ctx, buf: Buffer, input: unknown) {
   if (parsed.topics.length === 0) throw badRequest("Không tìm thấy câu hỏi nào trong file");
 
   return ctx.db.transaction(async (tx) => {
-    const dup = await existingByHash({ ...ctx, db: tx as unknown as Ctx["db"] }, parsed.topics.flatMap((t) => t.questions.map((q) => q.image.sha256)));
+    const dup = await existingKeys({ ...ctx, db: tx as unknown as Ctx["db"] }, parsed);
     let inserted = 0, duplicates = 0, topicsCreated = 0;
     const [{ pos } = { pos: 0 }] = await tx.select({ pos: max(T.position) }).from(T).where(eq(T.chapterId, opts.chapterId)) as { pos: number | null }[];
     let nextPos = (pos ?? 0) + 1;
@@ -85,16 +102,20 @@ export async function commitTopicImport(ctx: Ctx, buf: Buffer, input: unknown) {
         topicsCreated++;
       }
       for (const q of t.questions) {
-        if (dup.has(q.image.sha256)) { duplicates++; continue; }
-        await tx.insert(schema.images).values({ sha256: q.image.sha256, mime: q.image.mime, data: q.image.data }).onConflictDoNothing();
-        const [img] = await tx.select({ id: schema.images.id }).from(schema.images).where(eq(schema.images.sha256, q.image.sha256));
+        if (dup.has(q.key)) { duplicates++; continue; }
+        let imageId: string | undefined;
+        if (q.image) {
+          await tx.insert(schema.images).values({ sha256: q.image.sha256, mime: q.image.mime, data: q.image.data }).onConflictDoNothing();
+          const [img] = await tx.select({ id: schema.images.id }).from(schema.images).where(eq(schema.images.sha256, q.image.sha256));
+          imageId = img!.id;
+        }
         await tx.insert(Q).values({
           chapterId: opts.chapterId, topicId: topic!.id, topicPosition: q.number, type: "mcq", level: opts.level,
-          content: { type: "mcq", statement: "", image: img!.id, options: ["", "", "", ""] },
+          content: { type: "mcq", statement: q.statement, ...(imageId ? { image: imageId } : {}), options: q.options },
           answerKey: { type: "mcq", correct: q.answer },
           explanation: q.explanation || null,
         });
-        dup.set(q.image.sha256, { questionId: "", topicTitle: t.title }); // anh trung trong cung file
+        dup.add(q.key); // cau trung trong cung file
         inserted++;
       }
     }

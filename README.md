@@ -60,12 +60,16 @@ Mặc định theo đề tốt nghiệp THPT môn Vật lí từ 2025 (18 TN + 4
 
 Quản trị > Nhập câu hỏi > Tài liệu chuyên đề (Word). File `.docx` dạng tài liệu chuyên đề:
 
-- Heading 1 `Dạng 1. …` là một chuyên đề; Heading 2 `6.1. …` là chuyên đề con `Dạng 6.1. …`.
-- Một ảnh (chụp đề + 4 phương án) ngay trên dòng `Câu N. Lời giải (đáp án trong PDF: B)`.
-- Các đoạn sau đó là lời giải; dòng `Lưu ý: câu này mình tự giải…` được bỏ. Câu tự luận bị bỏ qua.
+- Heading 1 `Dạng 1. …` / `BÀI 2. …` là một chuyên đề; Heading 2 `6.1. …` là chuyên đề con `Dạng 6.1. …`.
+  Heading 2 khác (`A. LÝ THUYẾT`, `B. CÂU HỎI ĐỊNH TÍNH`) không tạo chuyên đề; phần lý thuyết bị bỏ qua.
+- Kiểu 1, đề là ảnh chụp: một ảnh (đề + 4 phương án) ngay trên dòng `Câu N. Lời giải (đáp án trong PDF: B)`
+  hoặc `Lời giải (đáp án trong PDF: B)` (khi đó số câu đánh theo thứ tự trong chuyên đề).
+- Kiểu 2, đề gõ chữ: `Câu N. <lời dẫn>` (có thể kèm hình), `A. …` đến `D. …` (mỗi dòng một phương án hoặc chung dòng),
+  `Đáp án: B`, rồi `Giải: …`.
+- Các đoạn sau đó là lời giải; dòng `Lưu ý: câu này mình tự giải…` / `…chưa chụp được bảng…` được bỏ. Câu tự luận bị bỏ qua.
 
 Khi nhập chọn loại câu hỏi: định tính hoặc định lượng; trang chương chia chuyên đề theo hai nhóm này.
-Có bước xem trước. Nhập lại cùng file chỉ thêm câu mới (nhận biết qua mã băm ảnh). Ảnh lưu trong bảng `images`
+Có bước xem trước. Nhập lại cùng file chỉ thêm câu mới (nhận biết qua mã băm ảnh đề, hoặc nội dung chữ với đề gõ chữ). Ảnh lưu trong bảng `images`
 của Postgres. Học sinh mở trang chương để luyện từng chuyên đề theo đúng thứ tự và số câu trong tài liệu.
 
 ## Excel

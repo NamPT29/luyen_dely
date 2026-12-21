@@ -8,9 +8,10 @@ import { Badge, LEVEL_LABEL } from "../ui";
 const FORMAT = [
   ["Tiêu đề Heading 1", "“Dạng 1. …” → một chuyên đề"],
   ["Tiêu đề Heading 2", "“6.1. Vật thả rơi” → chuyên đề con “Dạng 6.1. …”"],
-  ["Ảnh", "Ảnh chụp đề (lời dẫn + 4 phương án) của câu ngay bên dưới"],
-  ["Câu N. Lời giải (đáp án trong PDF: B)", "Số câu và đáp án. Thiếu đáp án thì lấy “Chọn B” cuối lời giải"],
-  ["Các đoạn tiếp theo", "Lời giải; dòng “Lưu ý: câu này mình tự giải…” được bỏ"],
+  ["Kiểu 1 – đề là ảnh chụp", "Ảnh đề (lời dẫn + 4 phương án), ngay dưới là dòng “Câu N. Lời giải (đáp án…: B)” hoặc “Lời giải (đáp án…: B)”, rồi lời giải"],
+  ["Kiểu 2 – đề gõ chữ", "“Câu N. lời dẫn” (có thể kèm hình), “A. …” đến “D. …”, dòng “Đáp án: B”, rồi “Giải: …”"],
+  ["Heading 2 khác", "“A. LÝ THUYẾT”, “B. CÂU HỎI…” không tạo chuyên đề mới; phần lý thuyết bỏ qua"],
+  ["Thiếu đáp án", "Lấy “Chọn B” cuối lời giải; dòng “Lưu ý: câu này mình tự giải…” được bỏ"],
   ["Câu tự luận", "Bỏ qua (chưa hỗ trợ chấm tự luận)"],
 ];
 
@@ -112,8 +113,18 @@ export function WordImportForm({ chapters }: { chapters: { id: string; name: str
                       <li key={q.number} className={`grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] ${q.duplicate ? "opacity-50" : ""}`}>
                         <div>
                           <p className="mb-2 flex items-center gap-2 text-sm font-semibold">Câu {q.number} <Badge tone="green">Đáp án {q.answer}</Badge>{q.duplicate && <Badge>Đã có</Badge>}</p>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={q.image} alt={`Câu ${q.number}`} className="max-w-full rounded border border-slate-200" />
+                          {q.statement && <p className="text-sm whitespace-pre-line text-slate-800">{q.statement}</p>}
+                          {q.image && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={q.image} alt={`Câu ${q.number}`} className={`max-w-full rounded border border-slate-200 ${q.statement ? "mt-2 max-h-48" : ""}`} />
+                          )}
+                          {q.options.some(Boolean) && (
+                            <ol className="mt-2 grid gap-1 text-sm text-slate-700 sm:grid-cols-2">
+                              {q.options.map((o, i) => (
+                                <li key={i} className={i === "ABCD".indexOf(q.answer) ? "font-semibold text-emerald-700" : ""}><b>{"ABCD"[i]}.</b> {o}</li>
+                              ))}
+                            </ol>
+                          )}
                         </div>
                         <p className="text-xs leading-relaxed whitespace-pre-line text-slate-600">{q.explanation || <i>Không có lời giải</i>}</p>
                       </li>

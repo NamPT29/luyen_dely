@@ -8,6 +8,7 @@ import { listQuestions } from "@/services/questions";
 import { testCtx } from "./helpers";
 
 const FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/chuyen-de-mau.docx"));
+const TEXT_FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/chuyen-de-go-chu.docx"));
 
 describe("đọc file Word chuyên đề", () => {
   it("tách chuyên đề theo tiêu đề, ảnh -> đề, đáp án, lời giải; bỏ ghi chú tự giải", async () => {
@@ -18,7 +19,7 @@ describe("đọc file Word chuyên đề", () => {
     ]);
     const q1 = r.topics[0]!.questions[0]!;
     expect(q1.explanation).toBe("s = v.t = 5.10 = 50 m\n→ Chọn C.");
-    expect(q1.image.mime).toBe("image/png");
+    expect(q1.image?.mime).toBe("image/png");
     expect(r.skippedNotes).toBe(1);
     expect(r.warnings.map((w) => [w.number, w.message.split(" ")[0]])).toEqual([[2, "Câu"], [4, "Không"]]); // tự luận, thiếu ảnh
   });
@@ -32,6 +33,23 @@ describe("đọc file Word chuyên đề", () => {
     expect(r.topics[0]!.questions[1]!.explanation).toBe("giải câu 2");
     expect(r.skippedNotes).toBe(2);
     expect(r.warnings).toEqual([{ topic: "Dạng 1. Tổng hợp lực", number: 3, message: expect.stringContaining("Không tìm thấy đáp án") }]);
+  });
+
+  it("đề gõ chữ: lời dẫn + hình + A–D (từng dòng hoặc chung dòng), \"Đáp án: X\", \"Giải:\"; bỏ phần lý thuyết", async () => {
+    const r = await parseTopicDocx(TEXT_FIXTURE);
+    expect(r.topics.map((t) => [t.title, t.questions.map((q) => `${q.number}${"ABCD"[q.answer]}`)])).toEqual([
+      ["BÀI 2. BA ĐỊNH LUẬT NIU-TƠN", ["1B", "2A"]],
+      ["BÀI 3. LỰC HẤP DẪN", ["1B"]],
+    ]);
+    const [q1, q2] = r.topics[0]!.questions;
+    expect(q1).toMatchObject({
+      statement: "Khi xe buýt tăng tốc đột ngột thì hành khách", image: null,
+      options: ["dừng lại ngay.", "ngả người về phía sau.", "chúi người về phía trước.", "ngả người sang bên."],
+      explanation: "Quán tính ⇒ ngả về phía sau.\nA, C, D sai ⇒ chọn B.",
+    });
+    expect(q2!.options).toEqual(["hướng lên.", "hướng xuống.", "bằng 0.", "vuông góc mặt nghiêng."]);
+    expect(q2!.image?.mime).toBe("image/png");
+    expect(r.warnings).toEqual([{ topic: "BÀI 2. BA ĐỊNH LUẬT NIU-TƠN", number: 3, message: expect.stringContaining("Không tìm thấy đáp án") }]);
   });
 
   it("file hỏng báo lỗi rõ ràng", async () => {
@@ -50,6 +68,22 @@ describe("nhập chuyên đề & luyện theo chuyên đề", () => {
     expect((await previewTopicImport(t.ctx, FIXTURE, ch, "quantitative")).topics.every((x) => !x.existing)).toBe(true);
     expect((await previewTopicImport(t.ctx, FIXTURE, ch, "qualitative")).topics.every((x) => x.existing)).toBe(true);
     await expect(commitTopicImport(t.ctx, FIXTURE, { chapterId: ch, kind: "khac" })).rejects.toBeTruthy();
+  });
+
+  it("nhập đề gõ chữ: lưu lời dẫn + phương án, học sinh không thấy đáp án; nhập lại không trùng", async () => {
+    const t = await testCtx();
+    const ch = t.chapters[2]!.id;
+    const prev = await previewTopicImport(t.ctx, TEXT_FIXTURE, ch, "qualitative");
+    expect(prev).toMatchObject({ total: 3, duplicates: 0 });
+    expect(prev.topics[0]!.questions[0]).toMatchObject({ image: null, statement: expect.stringContaining("xe buýt") });
+    expect(await commitTopicImport(t.ctx, TEXT_FIXTURE, { chapterId: ch, kind: "qualitative" })).toMatchObject({ inserted: 3, topicsCreated: 2 });
+    expect(await commitTopicImport(t.ctx, TEXT_FIXTURE, { chapterId: ch, kind: "qualitative" })).toMatchObject({ inserted: 0, duplicates: 3 });
+
+    const ov = await chapterOverview(t.ctx, t.studentId, ch);
+    const v = await startPractice(t.ctx, t.studentId, { topicId: ov.topics[0]!.id });
+    expect(v.items.map((i) => i.content.type === "mcq" && i.content.options[1])).toEqual(["ngả người về phía sau.", "hướng xuống."]);
+    expect(v.items[1]!.content.image).toBeTruthy();
+    expect(JSON.stringify(v)).not.toMatch(/Quán tính|correct"?:\s*1/);
   });
 
   it("xem trước không ghi DB; nhập tạo chuyên đề + câu có ảnh; nhập lại không trùng", async () => {
