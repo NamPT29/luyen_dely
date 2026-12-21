@@ -1,6 +1,7 @@
-import { and, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
+import { z } from "zod";
 import { schema } from "@/db";
-import { notFound } from "@/lib/http";
+import { badRequest, notFound } from "@/lib/http";
 import { questionInputSchema, type QuestionInput } from "@/lib/schemas";
 import type { Ctx } from "./context";
 
@@ -44,21 +45,77 @@ export async function getQuestion(ctx: Ctx, id: string) {
 }
 
 export interface QuestionFilter {
-  chapterId?: string; level?: number; type?: "mcq" | "tf" | "numeric"; active?: boolean; limit?: number; offset?: number;
+  chapterId?: string; topicId?: string; level?: number; type?: "mcq" | "tf" | "numeric"; active?: boolean; limit?: number; offset?: number;
   /** Tim trong de bai. */
   search?: string;
 }
 
-export async function listQuestions(ctx: Ctx, f: QuestionFilter = {}) {
-  const conds = [
+function filterWhere(f: QuestionFilter): SQL | undefined {
+  return and(...[
     f.chapterId ? eq(q.chapterId, f.chapterId) : undefined,
+    f.topicId ? eq(q.topicId, f.topicId) : undefined,
     f.level ? eq(q.level, f.level) : undefined,
     f.type ? eq(q.type, f.type) : undefined,
     f.active === undefined ? undefined : eq(q.active, f.active),
     f.search?.trim() ? ilike(sql`${q.content}->>'statement'`, `%${f.search.trim().replace(/[%_\\]/g, (m) => "\\" + m)}%`) : undefined,
-  ].filter((c) => c !== undefined);
-  return ctx.db.select().from(q).where(and(...conds)).orderBy(desc(q.createdAt))
+  ].filter((c) => c !== undefined));
+}
+
+export async function listQuestions(ctx: Ctx, f: QuestionFilter = {}) {
+  return ctx.db.select().from(q).where(filterWhere(f)).orderBy(desc(q.createdAt), q.topicPosition)
     .limit(Math.min(f.limit ?? 50, 200)).offset(f.offset ?? 0);
+}
+
+export async function countQuestions(ctx: Ctx, f: QuestionFilter = {}) {
+  const [r] = await ctx.db.select({ n: count() }).from(q).where(filterWhere(f));
+  return r?.n ?? 0;
+}
+
+export const deleteInputSchema = z.union([
+  z.object({ ids: z.array(z.string().uuid()).min(1).max(5000) }),
+  z.object({
+    filter: z.object({
+      chapterId: z.string().uuid().optional(), topicId: z.string().uuid().optional(),
+      level: z.number().int().min(1).max(4).optional(), type: z.enum(["mcq", "tf", "numeric"]).optional(),
+      active: z.boolean().optional(), search: z.string().max(200).optional(),
+    }),
+  }),
+]);
+
+/**
+ * Xoa cau hoi. Cau da co hoc sinh lam hoac nam trong de thi KHONG xoa (giu lich su, diem) ma chuyen sang an.
+ * Don ca anh khong con dung va chuyen de da trong.
+ */
+export async function deleteQuestions(ctx: Ctx, input: unknown) {
+  const d = deleteInputSchema.parse(input);
+  return ctx.db.transaction(async (tx) => {
+    const where = "ids" in d ? inArray(q.id, d.ids) : filterWhere(d.filter);
+    if (!where) throw badRequest("Cần chọn câu hoặc đặt bộ lọc trước khi xoá");
+    const rows = await tx.select({ id: q.id, topicId: q.topicId, image: sql<string | null>`${q.content}->>'image'` }).from(q).where(where);
+    if (rows.length === 0) return { deleted: 0, hidden: 0 };
+    const ids = rows.map((r) => r.id);
+    const used = new Set([
+      ...(await tx.selectDistinct({ id: schema.attemptItems.questionId }).from(schema.attemptItems).where(inArray(schema.attemptItems.questionId, ids))).map((r) => r.id),
+      ...(await tx.selectDistinct({ id: schema.examQuestions.questionId }).from(schema.examQuestions).where(inArray(schema.examQuestions.questionId, ids))).map((r) => r.id),
+    ]);
+    const del = rows.filter((r) => !used.has(r.id));
+    const keep = rows.filter((r) => used.has(r.id)).map((r) => r.id);
+    if (keep.length) await tx.update(q).set({ active: false, updatedAt: ctx.now() }).where(inArray(q.id, keep));
+    if (del.length) {
+      await tx.delete(q).where(inArray(q.id, del.map((r) => r.id)));
+      const imgs = [...new Set(del.map((r) => r.image).filter((x): x is string => !!x))];
+      if (imgs.length) await tx.execute(sql`
+        delete from ${schema.images} i where i.id::text in (${sql.join(imgs.map((x) => sql`${x}`), sql`, `)})
+          and not exists (select 1 from ${q} where ${q.content}->>'image' = i.id::text)
+          and not exists (select 1 from ${schema.attemptItems} where ${schema.attemptItems.contentSnapshot}->>'image' = i.id::text)`);
+      const topics = [...new Set(del.map((r) => r.topicId).filter((x): x is string => !!x))];
+      if (topics.length) await tx.execute(sql`
+        delete from ${schema.topics} t where t.id::text in (${sql.join(topics.map((x) => sql`${x}`), sql`, `)})
+          and not exists (select 1 from ${q} where ${q.topicId} = t.id)
+          and not exists (select 1 from ${schema.attempts} where ${schema.attempts.topicId} = t.id)`);
+    }
+    return { deleted: del.length, hidden: keep.length };
+  });
 }
 
 export async function listChapters(ctx: Ctx) {
