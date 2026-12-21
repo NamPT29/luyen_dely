@@ -19,16 +19,17 @@ export function WordImportForm({ chapters }: { chapters: { id: string; name: str
   const [file, setFile] = useState<File | null>(null);
   const [chapterId, setChapterId] = useState(chapters.find((c) => /động học/i.test(c.name))?.id ?? chapters[0]?.id ?? "");
   const [level, setLevel] = useState(2);
+  const [kind, setKind] = useState<"qualitative" | "quantitative">("quantitative");
   const [prev, setPrev] = useState<TopicImportPreview | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
 
-  const send = async (mode: "preview" | "commit", f = file, ch = chapterId) => {
+  const send = async (mode: "preview" | "commit", f = file, ch = chapterId, k = kind) => {
     if (!f) return;
     setBusy(true); setMsg(null);
     const fd = new FormData();
-    fd.set("file", f); fd.set("mode", mode); fd.set("chapterId", ch); fd.set("level", String(level));
+    fd.set("file", f); fd.set("mode", mode); fd.set("chapterId", ch); fd.set("level", String(level)); fd.set("kind", k);
     const r = await fetch("/api/admin/topics/import", { method: "POST", body: fd });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
@@ -48,6 +49,24 @@ export function WordImportForm({ chapters }: { chapters: { id: string; name: str
             </select></div>
           <div><label className="label" htmlFor="lv">Mức độ mặc định</label>
             <select id="lv" className="input" value={level} onChange={(e) => setLevel(Number(e.target.value))}>{[1, 2, 3, 4].map((l) => <option key={l} value={l}>{l}. {LEVEL_LABEL[l]}</option>)}</select></div>
+          <div className="sm:col-span-2">
+            <p className="label">Loại câu hỏi</p>
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Loại câu hỏi">
+              {([
+                ["qualitative", "Câu hỏi định tính", "Giải thích hiện tượng, nhận biết, so sánh – không cần tính toán"],
+                ["quantitative", "Câu hỏi định lượng", "Bài tập tính toán, áp dụng công thức, bấm máy"],
+              ] as const).map(([k, label, hint]) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k}
+                  onClick={() => { setKind(k); if (file) void send("preview", file, chapterId, k); }}
+                  className={`rounded-lg border px-4 py-3 text-left transition ${kind === k ? "border-brand-500 bg-brand-50 ring-1 ring-brand-500" : "border-slate-200 hover:border-slate-300"}`}>
+                  <span className="flex items-center gap-2 font-medium text-slate-900">
+                    <span className={`size-4 rounded-full border-2 ${kind === k ? "border-brand-600 bg-brand-600 ring-2 ring-white ring-inset" : "border-slate-300"}`} />{label}
+                  </span>
+                  <span className="mt-0.5 block pl-6 text-xs text-slate-500">{hint}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           <div onClick={() => input.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && input.current?.click()}
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0] ?? null; setFile(f); setPrev(null); if (f) void send("preview", f); }}
             className="flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed border-slate-300 px-5 py-6 transition hover:border-slate-400 hover:bg-slate-50 sm:col-span-2">
@@ -104,7 +123,7 @@ export function WordImportForm({ chapters }: { chapters: { id: string; name: str
               </div>
             ))}
             <div className="flex items-center gap-3">
-              <button className="btn" disabled={busy || fresh === 0} onClick={() => send("commit")}><Upload className="size-4" />Nhập {fresh} câu vào {chapters.find((c) => c.id === chapterId)?.name}</button>
+              <button className="btn" disabled={busy || fresh === 0} onClick={() => send("commit")}><Upload className="size-4" />Nhập {fresh} câu {kind === "qualitative" ? "định tính" : "định lượng"} vào {chapters.find((c) => c.id === chapterId)?.name}</button>
               <span className="text-xs text-slate-500">Mức độ mặc định: {LEVEL_LABEL[level]} (sửa từng câu sau được)</span>
             </div>
           </section>

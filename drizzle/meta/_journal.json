@@ -15,6 +15,13 @@
       "when": 1797811929851,
       "tag": "0001_topics_images",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797813083092,
+      "tag": "0002_topic_kind",
+      "breakpoints": true
     }
   ]
 }

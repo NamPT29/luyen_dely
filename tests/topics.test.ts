@@ -29,6 +29,18 @@ describe("đọc file Word chuyên đề", () => {
 });
 
 describe("nhập chuyên đề & luyện theo chuyên đề", () => {
+  it("loại câu hỏi: mặc định định lượng; chọn định tính thì chuyên đề thuộc nhóm định tính", async () => {
+    const t = await testCtx();
+    const ch = t.chapters[1]!.id;
+    await commitTopicImport(t.ctx, FIXTURE, { chapterId: ch, kind: "qualitative" });
+    const ov = await chapterOverview(t.ctx, t.studentId, ch);
+    expect(ov.topics.map((x) => x.kind)).toEqual(["qualitative", "qualitative"]);
+    // cùng tên chuyên đề nhưng khác loại là hai chuyên đề riêng
+    expect((await previewTopicImport(t.ctx, FIXTURE, ch, "quantitative")).topics.every((x) => !x.existing)).toBe(true);
+    expect((await previewTopicImport(t.ctx, FIXTURE, ch, "qualitative")).topics.every((x) => x.existing)).toBe(true);
+    await expect(commitTopicImport(t.ctx, FIXTURE, { chapterId: ch, kind: "khac" })).rejects.toBeTruthy();
+  });
+
   it("xem trước không ghi DB; nhập tạo chuyên đề + câu có ảnh; nhập lại không trùng", async () => {
     const t = await testCtx();
     const ch = t.chapters[1]!.id;
@@ -55,6 +67,7 @@ describe("nhập chuyên đề & luyện theo chuyên đề", () => {
     const ch = t.chapters[1]!.id;
     await commitTopicImport(t.ctx, FIXTURE, { chapterId: ch });
     let ov = await chapterOverview(t.ctx, t.studentId, ch);
+    expect(ov.topics.every((x) => x.kind === "quantitative")).toBe(true);
     expect(ov.topics.map((x) => [x.title, x.total, x.done])).toEqual([["Dạng 1. Chuyển động thẳng đều", 2, 0], ["Dạng 2.1. Vật thả rơi", 1, 0]]);
 
     const v = await startPractice(t.ctx, t.studentId, { topicId: ov.topics[0]!.id });

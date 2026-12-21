@@ -40,10 +40,13 @@ export interface TopicImportPreview {
 }
 
 /** Xem truoc: khong ghi DB. Anh tra ve dang data URL de admin soat. */
-export async function previewTopicImport(ctx: Ctx, buf: Buffer, chapterId: string): Promise<TopicImportPreview> {
+export const TOPIC_KINDS = ["qualitative", "quantitative"] as const;
+export type TopicKind = (typeof TOPIC_KINDS)[number];
+
+export async function previewTopicImport(ctx: Ctx, buf: Buffer, chapterId: string, kind: TopicKind = "quantitative"): Promise<TopicImportPreview> {
   const parsed = await parseTopicDocx(buf);
   const dup = await existingByHash(ctx, parsed.topics.flatMap((t) => t.questions.map((q) => q.image.sha256)));
-  const have = new Set((await ctx.db.select({ title: T.title }).from(T).where(eq(T.chapterId, chapterId))).map((t) => t.title));
+  const have = new Set((await ctx.db.select({ title: T.title }).from(T).where(and(eq(T.chapterId, chapterId), eq(T.kind, kind)))).map((t) => t.title));
   const topics = parsed.topics.map((t) => ({
     title: t.title, existing: have.has(t.title),
     questions: t.questions.map((q) => ({
@@ -58,6 +61,7 @@ export async function previewTopicImport(ctx: Ctx, buf: Buffer, chapterId: strin
 export const topicImportOptions = z.object({
   chapterId: z.string().uuid(),
   level: z.coerce.number().int().min(1).max(4).default(2),
+  kind: z.enum(TOPIC_KINDS).default("quantitative"),
 });
 
 /** Nhap that. Cau co anh de da co trong ngan hang thi bo qua (nhap lai file khong bi trung). */
@@ -75,9 +79,9 @@ export async function commitTopicImport(ctx: Ctx, buf: Buffer, input: unknown) {
     let nextPos = (pos ?? 0) + 1;
 
     for (const t of parsed.topics) {
-      let [topic] = await tx.select().from(T).where(and(eq(T.chapterId, opts.chapterId), eq(T.title, t.title)));
+      let [topic] = await tx.select().from(T).where(and(eq(T.chapterId, opts.chapterId), eq(T.kind, opts.kind), eq(T.title, t.title)));
       if (!topic) {
-        [topic] = await tx.insert(T).values({ chapterId: opts.chapterId, title: t.title, position: nextPos++ }).returning();
+        [topic] = await tx.insert(T).values({ chapterId: opts.chapterId, kind: opts.kind, title: t.title, position: nextPos++ }).returning();
         topicsCreated++;
       }
       for (const q of t.questions) {
@@ -102,7 +106,7 @@ export async function commitTopicImport(ctx: Ctx, buf: Buffer, input: unknown) {
 
 export async function listTopics(ctx: Ctx, chapterId?: string) {
   return ctx.db.select({
-    id: T.id, chapterId: T.chapterId, title: T.title, position: T.position,
+    id: T.id, chapterId: T.chapterId, kind: T.kind, title: T.title, position: T.position,
     // ghi ro ten bang: Drizzle bo tien to bang cua cot bang chinh, "id" se bi hieu nham la questions.id
     questionCount: sql<number>`(select count(*)::int from ${Q} where ${Q.topicId} = "topics"."id" and ${Q.active})`,
   }).from(T).where(chapterId ? eq(T.chapterId, chapterId) : undefined).orderBy(asc(T.chapterId), asc(T.position));
@@ -127,7 +131,7 @@ export async function chapterOverview(ctx: Ctx, userId: string, chapterId: strin
     topics: topics.map((t) => {
       const mine = graded.filter((g) => topicOf.get(g.questionId) === t.id);
       return {
-        id: t.id, title: t.title, total: t.questionCount, done: mine.length,
+        id: t.id, kind: t.kind, title: t.title, total: t.questionCount, done: mine.length,
         correctCount: mine.filter((g) => g.item.result!.status === "correct").length,
         inProgressId: open.find((o) => o.topicId === t.id)?.id ?? null,
       };

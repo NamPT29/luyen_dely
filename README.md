@@ -64,6 +64,7 @@ Quản trị > Nhập câu hỏi > Tài liệu chuyên đề (Word). File `.docx
 - Một ảnh (chụp đề + 4 phương án) ngay trên dòng `Câu N. Lời giải (đáp án trong PDF: B)`.
 - Các đoạn sau đó là lời giải; dòng `Lưu ý: câu này mình tự giải…` được bỏ. Câu tự luận bị bỏ qua.
 
+Khi nhập chọn loại câu hỏi: định tính hoặc định lượng; trang chương chia chuyên đề theo hai nhóm này.
 Có bước xem trước. Nhập lại cùng file chỉ thêm câu mới (nhận biết qua mã băm ảnh). Ảnh lưu trong bảng `images`
 của Postgres. Học sinh mở trang chương để luyện từng chuyên đề theo đúng thứ tự và số câu trong tài liệu.
 

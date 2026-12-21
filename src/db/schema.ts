@@ -26,10 +26,12 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
 export const topics = pgTable("topics", {
   id: uuid("id").primaryKey().defaultRandom(),
   chapterId: uuid("chapter_id").notNull().references(() => chapters.id),
+  /** Cau hoi dinh tinh (giai thich, nhan biet) hay dinh luong (tinh toan). */
+  kind: text("kind", { enum: ["qualitative", "quantitative"] }).notNull().default("quantitative"),
   title: text("title").notNull(),
   position: integer("position").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("topics_chapter_title_uq").on(t.chapterId, t.title)]);
+}, (t) => [uniqueIndex("topics_chapter_kind_title_uq").on(t.chapterId, t.kind, t.title)]);
 
 /** Anh trong de bai. Luu trong DB de khong phu thuoc thu muc tren may chu. */
 export const images = pgTable("images", {
