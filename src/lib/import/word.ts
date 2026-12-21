@@ -7,6 +7,7 @@ import mammoth from "mammoth";
  *   Heading 2 "6.1. Vat tha roi"   -> chuyen de con ("Dang 6.1. Vat tha roi")
  *   [anh de bai]                   -> de cua cau tiep theo
  *   "Cau 3. Loi giai (dap an ...: B)" -> so cau + dap an
+ *   hoac "Loi giai (dap an ...: B)"  -> dap an, so cau theo thu tu trong chuyen de
  *   cac doan sau do                -> loi giai (bo dong ghi chu "Luu y: cau nay minh tu giai...")
  */
 
@@ -39,7 +40,10 @@ function textOf(html: string): string {
 const QUESTION_RE = /^Câu\s*(\d+)\s*[.:)]?\s*(?:Lời giải|Hướng dẫn|Giải)?\s*(?:\((.*)\))?/i;
 const ANSWER_RE = /đáp án[^:]*:\s*([ABCD])\b/i;
 const CHOOSE_RE = /(?:Chọn|→\s*Chọn)\s*(?:đáp án\s*)?([ABCD])\b/gi;
-const NOTE_RE = /^Lưu ý:\s*câu này mình tự giải/i;
+// "Loi giai (dap an ...: C)" khong co "Cau N." -> danh so theo thu tu trong chuyen de
+const SOLUTION_RE = /^(?:Lời giải|Hướng dẫn giải|Hướng dẫn|Giải)\s*(?:\((.*)\))?\s*:?\s*$/i;
+// ghi chu cua nguoi soan ve cach giai (khong phai noi dung bai): bo
+const NOTE_RE = /^Lưu ý:\s*câu này (?:mình tự giải|chưa chụp)/i;
 const ESSAY_RE = /tự luận|không có đáp án/i;
 
 export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
@@ -65,6 +69,12 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
   let h1: string | null = null;
   let title: string | null = null;
   let pendingImages: number[] = [];
+  const seq = new Map<string, number>();
+  const nextNumber = (t: string, n?: number) => {
+    const v = n ?? (seq.get(t) ?? 0) + 1;
+    seq.set(t, Math.max(seq.get(t) ?? 0, v));
+    return v;
+  };
   let cur: { topic: string; number: number; answer: number | null; essay: boolean; images: number[]; lines: string[] } | null = null;
 
   const topicFor = (t: string) => {
@@ -118,12 +128,14 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
       if (!text) continue;
     }
     const qm = tag === "p" ? text.match(QUESTION_RE) : null;
-    if (qm && /lời giải|hướng dẫn|giải|đáp án/i.test(text.slice(0, 80))) {
+    const sm = tag === "p" && !qm && pendingImages.length ? text.match(SOLUTION_RE) : null;
+    if ((qm && /lời giải|hướng dẫn|giải|đáp án/i.test(text.slice(0, 80))) || sm) {
       flush();
-      const paren = qm[2] ?? "";
+      const paren = (qm ? qm[2] : sm![1]) ?? "";
       const am = paren.match(ANSWER_RE);
+      const topic = title ?? "Chưa phân dạng";
       cur = {
-        topic: title ?? "Chưa phân dạng", number: Number(qm[1]),
+        topic, number: nextNumber(topic, qm ? Number(qm[1]) : undefined),
         answer: am ? "ABCD".indexOf(am[1]!.toUpperCase()) : null,
         essay: ESSAY_RE.test(paren), images: pendingImages, lines: [],
       };

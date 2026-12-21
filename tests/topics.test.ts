@@ -23,6 +23,17 @@ describe("đọc file Word chuyên đề", () => {
     expect(r.warnings.map((w) => [w.number, w.message.split(" ")[0]])).toEqual([[2, "Câu"], [4, "Không"]]); // tự luận, thiếu ảnh
   });
 
+  it("dòng \"Lời giải (đáp án...)\" không có \"Câu N\": đánh số theo thứ tự trong từng chuyên đề", async () => {
+    const r = await parseTopicDocx(readFileSync(path.resolve(__dirname, "fixtures/chuyen-de-khong-so-cau.docx")));
+    expect(r.topics.map((t) => [t.title, t.questions.map((q) => `${q.number}${"ABCD"[q.answer]}`)])).toEqual([
+      ["Dạng 1. Tổng hợp lực", ["1C", "2B"]],
+      ["Dạng 2. Cân bằng", ["1A"]],
+    ]);
+    expect(r.topics[0]!.questions[1]!.explanation).toBe("giải câu 2");
+    expect(r.skippedNotes).toBe(2);
+    expect(r.warnings).toEqual([{ topic: "Dạng 1. Tổng hợp lực", number: 3, message: expect.stringContaining("Không tìm thấy đáp án") }]);
+  });
+
   it("file hỏng báo lỗi rõ ràng", async () => {
     await expect(parseTopicDocx(Buffer.from("not a docx"))).rejects.toBeInstanceOf(WordFileError);
   });
