@@ -89,10 +89,10 @@ export function QuestionTable({ rows, total, filter, footer, chapters }: {
               <button className="btn-ghost btn-sm" onClick={() => setSel(new Set())}><X className="size-3.5" />Bỏ chọn</button>
             </>
           ) : <span className="text-slate-500">{total} câu khớp bộ lọc</span>}
-          {total && sel.size === 0 ? (
+          {total ? (
             <div className="ml-auto flex flex-wrap gap-1">
-              <button className="btn-ghost btn-sm" onClick={() => setConfirm({ kind: "filter", action: "move" })}>
-                <FolderInput className="size-3.5" />Chuyển cả {total} câu sang chương khác
+              <button className="btn-secondary btn-sm font-semibold" onClick={() => setConfirm({ kind: "filter", action: "move" })}>
+                <FolderInput className="size-3.5" />Chuyển cả {total} câu đang xem sang chương khác
               </button>
               <button className="btn-ghost btn-sm text-red-600" onClick={() => setConfirm({ kind: "filter", action: "delete" })}>
                 <Trash2 className="size-3.5" />Xoá cả {total} câu
