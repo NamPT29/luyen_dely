@@ -126,7 +126,7 @@ export async function deleteQuestions(ctx: Ctx, input: unknown) {
       if (imgs.length) await tx.execute(sql`
         delete from ${schema.images} i where i.id::text in (${sql.join(imgs.map((x) => sql`${x}`), sql`, `)})
           and not exists (select 1 from ${q} where ${q.content}->>'image' = i.id::text)
-          and not exists (select 1 from ${schema.attemptItems} where ${schema.attemptItems.contentSnapshot}->>'image' = i.id::text)`);
+          and not exists (select 1 from ${schema.questionVersions} where ${schema.questionVersions.content}->>'image' = i.id::text)`);
       const topics = [...new Set(del.map((r) => r.topicId).filter((x): x is string => !!x))];
       if (topics.length) await tx.execute(sql`
         delete from ${schema.topics} t where t.id::text in (${sql.join(topics.map((x) => sql`${x}`), sql`, `)})

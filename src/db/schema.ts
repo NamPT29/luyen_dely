@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean, check, customType, index, integer, jsonb, pgTable, primaryKey, real, smallint, text, timestamp, uniqueIndex, uuid,
+  boolean, check, customType, foreignKey, index, integer, jsonb, pgTable, primaryKey, real, smallint, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { AnswerKey, GradeResult, PublicContent, Response, Scoring } from "@/lib/types";
 
@@ -110,14 +110,25 @@ export const attempts = pgTable("attempts", {
   uniqueIndex("attempts_one_open_exam_uq").on(t.userId, t.examId).where(sql`${t.status} = 'in_progress' and ${t.mode} = 'exam'`),
 ]);
 
+/**
+ * Moi phien ban cua cau hoi luu DUNG MOT LAN (de + dap an + loi giai).
+ * Bai lam tro toi (question_id, version): sua cau hoi sau do khong lam lech bai da/dang lam,
+ * ma khong phai chep lai noi dung vao tung dong bai lam.
+ */
+export const questionVersions = pgTable("question_versions", {
+  questionId: uuid("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  content: jsonb("content").$type<PublicContent>().notNull(),
+  answerKey: jsonb("answer_key").$type<AnswerKey>().notNull(),
+  explanation: text("explanation"),
+}, (t) => [primaryKey({ columns: [t.questionId, t.version] })]);
+
 export const attemptItems = pgTable("attempt_items", {
   attemptId: uuid("attempt_id").notNull().references(() => attempts.id, { onDelete: "cascade" }),
   questionId: uuid("question_id").notNull().references(() => questions.id),
   position: integer("position").notNull(),
-  /** Anh chup tai luc bat dau: sua cau hoi sau do khong lam lech bai dang lam. */
-  contentSnapshot: jsonb("content_snapshot").$type<PublicContent>().notNull(),
-  keySnapshot: jsonb("key_snapshot").$type<AnswerKey>().notNull(),
-  explanationSnapshot: text("explanation_snapshot"),
+  /** Phien ban cau hoi luc bat dau lam (xem question_versions). */
+  version: integer("version").notNull(),
   response: jsonb("response").$type<Response>(),
   answeredAt: timestamp("answered_at", { withTimezone: true }),
   /** Luyen tap: da bam "kiem tra" cho cau nay -> khoa cau tra loi va duoc xem dap an. */
@@ -126,4 +137,5 @@ export const attemptItems = pgTable("attempt_items", {
 }, (t) => [
   primaryKey({ columns: [t.attemptId, t.questionId] }),
   index("attempt_items_question_idx").on(t.questionId),
+  foreignKey({ columns: [t.questionId, t.version], foreignColumns: [questionVersions.questionId, questionVersions.version] }).onDelete("restrict"),
 ]);

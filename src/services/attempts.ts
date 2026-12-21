@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { schema } from "@/db";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/http";
@@ -10,13 +10,19 @@ import { getDefaultScoring } from "./settings";
 
 const A = schema.attempts;
 const I = schema.attemptItems;
+const V = schema.questionVersions;
 
 /** Cho phep luu cau tra loi tre toi da ngan nay sau han (do tre mang). */
 export const SAVE_GRACE_MS = 5_000;
 
 type Tx = Parameters<Parameters<Ctx["db"]["transaction"]>[0]>[0];
 type AttemptRow = typeof A.$inferSelect;
-type ItemRow = typeof I.$inferSelect;
+/** Dong bai lam kem noi dung/dap an cua dung phien ban cau hoi luc bat dau lam. */
+type ItemRow = typeof I.$inferSelect & { contentSnapshot: PublicContent; keySnapshot: AnswerKey; explanationSnapshot: string | null };
+const ITEM_COLS = { ...getTableColumns(I), contentSnapshot: V.content, keySnapshot: V.answerKey, explanationSnapshot: V.explanation };
+const VERSION_JOIN = and(eq(V.questionId, I.questionId), eq(V.version, I.version));
+/** Doc dong bai lam (luon qua ham nay de co noi dung cua phien ban da chot). */
+const selectItems = (db: Ctx["db"] | Tx) => db.select(ITEM_COLS).from(I).innerJoin(V, VERSION_JOIN);
 
 // ---------------------------------------------------------------- view (DTO)
 
@@ -124,13 +130,13 @@ async function buildView(ctx: Ctx, attempt: AttemptRow, items: ItemRow[]): Promi
 
 // ---------------------------------------------------------------- start
 
+/** Chot phien ban hien tai cua cac cau (luu noi dung 1 lan / phien ban) roi gan vao bai lam. */
 async function snapshotItems(ctx: Ctx, tx: Tx, attemptId: string, questionIds: string[]) {
   const qs = await tx.select().from(schema.questions).where(inArray(schema.questions.id, questionIds));
   const byId = new Map(qs.map((x) => [x.id, x]));
-  await tx.insert(I).values(questionIds.map((id, position) => {
-    const x = byId.get(id)!;
-    return { attemptId, questionId: id, position, contentSnapshot: x.content, keySnapshot: x.answerKey, explanationSnapshot: x.explanation };
-  }));
+  await tx.insert(V).values(qs.map((x) => ({ questionId: x.id, version: x.version, content: x.content, answerKey: x.answerKey, explanation: x.explanation })))
+    .onConflictDoNothing();
+  await tx.insert(I).values(questionIds.map((id, position) => ({ attemptId, questionId: id, position, version: byId.get(id)!.version })));
 }
 
 export const practiceSchema = z.object({
@@ -143,8 +149,21 @@ export const practiceSchema = z.object({
   onlyWrong: z.boolean().optional(),
 });
 
+/** Luot luyen tap bo do qua lau ma chua tra loi cau nao: xoa cho gon. */
+export const STALE_PRACTICE_DAYS = 7;
+export async function purgeStalePractice(ctx: Ctx, userId?: string) {
+  const cutoff = new Date(ctx.now().getTime() - STALE_PRACTICE_DAYS * 86_400_000);
+  const rows = await ctx.db.delete(A).where(and(
+    eq(A.mode, "practice"), eq(A.status, "in_progress"), lte(A.startedAt, cutoff),
+    userId ? eq(A.userId, userId) : undefined,
+    sql`not exists (select 1 from ${I} where ${I.attemptId} = ${A.id} and (${I.response} is not null or ${I.checkedAt} is not null))`,
+  )).returning({ id: A.id });
+  return rows.length;
+}
+
 export async function startPractice(ctx: Ctx, userId: string, input: unknown): Promise<AttemptView> {
   const d = practiceSchema.parse(input);
+  await purgeStalePractice(ctx, userId);
   if (d.topicId) return startTopicPractice(ctx, userId, d.topicId);
   if (!d.chapterId && !d.onlyWrong) throw badRequest("Cần chọn chương");
   const conds = [
@@ -243,7 +262,7 @@ export async function getAttemptView(ctx: Ctx, userId: string, id: string): Prom
     await submitAttempt(ctx, userId, id); // het gio -> tu nop
     a = await loadOwned(ctx, userId, id);
   }
-  const items = await ctx.db.select().from(I).where(eq(I.attemptId, id));
+  const items = await selectItems(ctx.db).where(eq(I.attemptId, id));
   return buildView(ctx, a, items);
 }
 
@@ -262,7 +281,7 @@ export async function saveAnswer(ctx: Ctx, userId: string, attemptId: string, qu
     if (a.userId !== userId) throw forbidden();
     if (a.status === "submitted") throw conflict("Bài đã nộp", "submitted");
     if (isExpired(a, ctx.now(), SAVE_GRACE_MS)) return true;
-    const [it] = await tx.select().from(I).where(and(eq(I.attemptId, attemptId), eq(I.questionId, questionId)));
+    const [it] = await selectItems(tx).where(and(eq(I.attemptId, attemptId), eq(I.questionId, questionId)));
     if (!it) throw notFound("Câu hỏi không thuộc bài làm");
     if (it.checkedAt) throw conflict("Câu này đã được kiểm tra", "locked");
     if (it.keySnapshot.type !== response.type) throw badRequest("Dạng câu trả lời không khớp");
@@ -283,7 +302,7 @@ export async function checkPracticeItem(ctx: Ctx, userId: string, attemptId: str
     if (a.userId !== userId) throw forbidden();
     if (a.mode !== "practice") throw forbidden("Đề thi thử không xem đáp án trước khi nộp");
     if (a.status === "submitted") throw conflict("Bài đã nộp", "submitted");
-    const [it] = await tx.select().from(I).where(and(eq(I.attemptId, attemptId), eq(I.questionId, questionId)));
+    const [it] = await selectItems(tx).where(and(eq(I.attemptId, attemptId), eq(I.questionId, questionId)));
     if (!it) throw notFound("Câu hỏi không thuộc bài làm");
     if (!it.response) throw badRequest("Hãy trả lời trước khi kiểm tra");
     const result = it.checkedAt && it.result ? it.result : gradeResponse(it.keySnapshot, it.response, a.scoring);
@@ -307,12 +326,12 @@ export async function submitAttempt(ctx: Ctx, userId: string, attemptId: string)
 
 async function getAttemptViewNoExpire(ctx: Ctx, userId: string, id: string) {
   const a = await loadOwned(ctx, userId, id);
-  const items = await ctx.db.select().from(I).where(eq(I.attemptId, id));
+  const items = await selectItems(ctx.db).where(eq(I.attemptId, id));
   return buildView(ctx, a, items);
 }
 
 async function finalize(ctx: Ctx, tx: Tx, a: AttemptRow) {
-  const items = await tx.select().from(I).where(eq(I.attemptId, a.id));
+  const items = await selectItems(tx).where(eq(I.attemptId, a.id));
   const now = ctx.now();
   const late = a.deadlineAt != null && now.getTime() >= a.deadlineAt.getTime();
   let total = 0;
@@ -363,8 +382,8 @@ interface WrongRow { questionId: string; item: ItemRow; at: Date }
 
 /** Lan lam gan nhat cua moi cau (da cham) cua hoc sinh; cau con sai/thieu diem thi nam trong so. */
 export async function latestGraded(ctx: Ctx, userId: string): Promise<WrongRow[]> {
-  const rows = await ctx.db.select({ item: I, submittedAt: A.submittedAt }).from(I)
-    .innerJoin(A, eq(I.attemptId, A.id))
+  const rows = await ctx.db.select({ item: ITEM_COLS, submittedAt: A.submittedAt }).from(I)
+    .innerJoin(V, VERSION_JOIN).innerJoin(A, eq(I.attemptId, A.id))
     .where(and(eq(A.userId, userId), isNotNull(I.result), sql`(${A.status} = 'submitted' or ${I.checkedAt} is not null)`));
   const latest = new Map<string, WrongRow>();
   for (const r of rows) {

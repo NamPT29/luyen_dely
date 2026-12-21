@@ -33,8 +33,18 @@ Trên Windows, tạo `.env` bằng PowerShell để tránh Notepad lưu thành `
 2. Học sinh chỉ nhận `AttemptView` từ `src/services/attempts.ts`; `reveal` (đáp án, lời giải, kết quả) chỉ có khi `canReveal()`:
    bài đã nộp, hoặc bài luyện tập và câu đó đã bấm "Kiểm tra" (khi đó câu bị khóa, không sửa lại được).
    **Đề thi thử đang làm không bao giờ có `reveal`**, `/check` trả 403.
-3. Lúc bắt đầu bài, nội dung + đáp án được chụp vào `attempt_items`; sửa/ẩn câu hỏi sau đó không làm lệch bài đang làm.
+3. Lúc bắt đầu bài, mỗi câu được chốt theo phiên bản (`attempt_items.version` → `question_versions`); sửa/ẩn câu hỏi
+   sau đó không làm lệch bài đang làm hay đã làm.
 4. Test `tests/attempts.test.ts` quét JSON trả về ở mọi bước để chắc không có đáp án/lời giải.
+
+## Dung lượng cơ sở dữ liệu
+
+- Nội dung + đáp án + lời giải của mỗi phiên bản câu hỏi lưu **một lần** trong `question_versions`; dòng bài làm chỉ giữ
+  câu nào / phiên bản nào / câu trả lời / kết quả (~130 byte thay vì ~600 byte+).
+- Ảnh đề lưu một lần (trùng theo mã băm), xoá câu thì dọn ảnh không còn dùng.
+- Lượt luyện tập bỏ dở > 7 ngày chưa trả lời câu nào bị xoá (khi học sinh bắt đầu lượt mới, và trong job cron bên dưới).
+- Deploy Vercel: script `vercel-build` chạy `db:migrate` trước `next build`, nên migration mới tự áp dụng khi push.
+  Chỗ trống của cột đã xoá được Postgres thu hồi dần; muốn thu ngay: `VACUUM FULL attempt_items;`.
 
 ## Thi thử
 
