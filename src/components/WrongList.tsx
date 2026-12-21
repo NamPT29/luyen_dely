@@ -5,6 +5,7 @@ import { Lightbulb, RotateCcw } from "lucide-react";
 import type { wrongNotebook } from "@/services/attempts";
 import { formatKey, formatResponse } from "@/lib/format";
 import { MathText } from "./Math";
+import { QuestionImage } from "./QuestionImage";
 import { Badge, LEVEL_LABEL, LEVEL_TONE, STATUS_LABEL, STATUS_TONE, TYPE_LABEL } from "./ui";
 
 type Row = Awaited<ReturnType<typeof wrongNotebook>>[number];
@@ -46,8 +47,9 @@ export function WrongList({ rows }: { rows: Row[] }) {
             {r.chapterName && <span className="text-xs text-slate-500">{r.chapterName}</span>}
             <span className="ml-auto text-xs text-slate-400">{new Date(r.lastAttemptAt).toLocaleDateString("vi-VN")}</span>
           </div>
-          <div className="leading-relaxed text-slate-900"><MathText text={r.content.statement} /></div>
-          {r.content.type !== "numeric" && (
+          {r.content.statement && <div className="leading-relaxed text-slate-900"><MathText text={r.content.statement} /></div>}
+          {r.content.image && <QuestionImage id={r.content.image} className="mt-2" />}
+          {r.content.type !== "numeric" && (r.content.type === "mcq" ? r.content.options : r.content.statements).some(Boolean) && (
             <ol className="mt-3 grid gap-1 text-sm text-slate-700 sm:grid-cols-2">
               {(r.content.type === "mcq" ? r.content.options : r.content.statements).map((o, i) => (
                 <li key={i}><b>{r.content.type === "mcq" ? "ABCD"[i] + "." : "abcd"[i] + ")"}</b> <MathText text={o} /></li>
@@ -61,7 +63,7 @@ export function WrongList({ rows }: { rows: Row[] }) {
           {r.explanation && (
             <div className="mt-3 rounded-lg border border-brand-100 bg-brand-50/60 p-3 text-sm text-slate-700">
               <p className="mb-1 flex items-center gap-1.5 font-semibold text-brand-900"><Lightbulb className="size-4" />Lời giải</p>
-              <MathText text={r.explanation} />
+              <div className="whitespace-pre-line"><MathText text={r.explanation} /></div>
             </div>
           )}
         </article>

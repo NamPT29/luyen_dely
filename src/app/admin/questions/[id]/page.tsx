@@ -20,7 +20,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     mcq: k.type === "mcq" ? k.correct : 0, tf: k.type === "tf" ? [...k.answers] : [true, true, true, true],
     answer: k.type === "numeric" ? String(k.answer) : "", tolKind: k.type === "numeric" ? k.tolerance.kind : "abs",
     tol: k.type === "numeric" ? String(k.tolerance.kind === "rel" ? k.tolerance.value * 100 : k.tolerance.value) : "0",
-    unit: ct.type === "numeric" ? (ct.unit ?? "") : "", explanation: q.explanation ?? "",
+    unit: ct.type === "numeric" ? (ct.unit ?? "") : "", explanation: q.explanation ?? "", image: ct.image,
   };
   return <QuestionForm chapters={chapters} init={init} />;
 }

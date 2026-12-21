@@ -4,6 +4,8 @@ import { FileQuestion, Pencil, Plus, Search, Upload } from "lucide-react";
 import { pageAdmin } from "@/lib/pages";
 import { ctx } from "@/lib/server";
 import { listChapters, listQuestions, questionCounts } from "@/services/questions";
+import { listTopics } from "@/services/topics";
+import { QuestionImage } from "@/components/QuestionImage";
 import { ActiveToggle } from "@/components/admin/ActiveToggle";
 import { MathText } from "@/components/Math";
 import { Badge, EmptyState, LEVEL_LABEL, LEVEL_TONE, PageHeader, StatCard, TYPE_LABEL, TYPE_TONE } from "@/components/ui";
@@ -21,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const f = { chapter: one(sp.chapter), level: one(sp.level), type: one(sp.type), status: one(sp.status), q: one(sp.q), page: Math.max(1, Number(one(sp.page)) || 1) };
   const c = ctx();
   const type = f.type === "mcq" || f.type === "tf" || f.type === "numeric" ? f.type : undefined;
-  const [qs, chapters, counts] = await Promise.all([
+  const [qs, chapters, counts, topics] = await Promise.all([
     listQuestions(c, {
       chapterId: f.chapter || undefined, level: f.level ? Number(f.level) : undefined, type,
       active: f.status === "active" ? true : f.status === "hidden" ? false : undefined,
@@ -29,7 +31,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     }),
     listChapters(c),
     questionCounts(c),
+    listTopics(c),
   ]);
+  const topicName = new Map(topics.map((t) => [t.id, t.title.replace(/^(Dạng [\d.]+)\..*$/, "$1")]));
   const name = new Map(chapters.map((x) => [x.id, x.name.replace(/^Chương\s+(\d+)\.\s*/, "C$1. ")]));
   const sum = (pred: (r: (typeof counts)[number]) => boolean) => counts.filter(pred).reduce((s, r) => s + r.n, 0);
   const hasMore = qs.length > PAGE;
@@ -39,7 +43,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <div>
       <PageHeader title="Ngân hàng câu hỏi" description="Thêm, sửa, ẩn câu hỏi. Câu bị ẩn không xuất hiện trong đề mới nhưng vẫn giữ trong bài đã làm."
-        actions={<><Link href="/admin/import" className="btn-secondary"><Upload className="size-4" />Nhập Excel</Link><Link href="/admin/questions/new" className="btn"><Plus className="size-4" />Thêm câu hỏi</Link></>} />
+        actions={<><Link href="/admin/import" className="btn-secondary"><Upload className="size-4" />Nhập câu hỏi</Link><Link href="/admin/questions/new" className="btn"><Plus className="size-4" />Thêm câu hỏi</Link></>} />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={Layers} label="Tổng số câu" value={sum(() => true)} />
@@ -88,7 +92,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               {qs.slice(0, PAGE).map((q) => (
                 <tr key={q.id} className={q.active ? "" : "bg-slate-50/70 text-slate-400"}>
                   <td className="max-w-xl px-4 py-3">
-                    <div className="line-clamp-2"><MathText text={q.content.statement} /></div>
+                    {q.topicId && <p className="mb-1 text-xs font-medium text-brand-700">{topicName.get(q.topicId)} · Câu {q.topicPosition}</p>}
+                    {q.content.statement && <div className="line-clamp-2"><MathText text={q.content.statement} /></div>}
+                    {q.content.image && <QuestionImage id={q.content.image} imgClassName="max-h-24 w-auto" compact />}
                     <div className="mt-1 flex flex-wrap gap-1.5 md:hidden"><Badge tone={TYPE_TONE[q.type]}>{TYPE_LABEL[q.type]}</Badge><Badge tone={LEVEL_TONE[q.level]}>{LEVEL_LABEL[q.level]}</Badge></div>
                   </td>
                   <td className="hidden px-4 py-3 whitespace-nowrap text-slate-600 lg:table-cell">{name.get(q.chapterId)}</td>

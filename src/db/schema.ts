@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean, check, index, integer, jsonb, pgTable, primaryKey, real, smallint, text, timestamp, uniqueIndex, uuid,
+  boolean, check, customType, index, integer, jsonb, pgTable, primaryKey, real, smallint, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { AnswerKey, GradeResult, PublicContent, Response, Scoring } from "@/lib/types";
 
@@ -20,9 +20,32 @@ export const chapters = pgTable("chapters", {
   position: integer("position").notNull(),
 });
 
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/** Chuyen de (dang bai) trong mot chuong, vd "Dang 1. Bai toan lien quan den chuyen dong co". */
+export const topics = pgTable("topics", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  chapterId: uuid("chapter_id").notNull().references(() => chapters.id),
+  title: text("title").notNull(),
+  position: integer("position").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("topics_chapter_title_uq").on(t.chapterId, t.title)]);
+
+/** Anh trong de bai. Luu trong DB de khong phu thuoc thu muc tren may chu. */
+export const images = pgTable("images", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sha256: text("sha256").notNull().unique(),
+  mime: text("mime").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const questions = pgTable("questions", {
   id: uuid("id").primaryKey().defaultRandom(),
   chapterId: uuid("chapter_id").notNull().references(() => chapters.id),
+  /** Thuoc chuyen de nao (neu co) va la "Cau may" trong chuyen de do. */
+  topicId: uuid("topic_id").references(() => topics.id),
+  topicPosition: integer("topic_position"),
   type: text("type", { enum: ["mcq", "tf", "numeric"] }).notNull(),
   level: smallint("level").notNull(),
   /** Phan hoc sinh duoc thay. */
@@ -37,6 +60,7 @@ export const questions = pgTable("questions", {
 }, (t) => [
   check("questions_level_chk", sql`${t.level} between 1 and 4`),
   index("questions_pick_idx").on(t.chapterId, t.level, t.active),
+  index("questions_topic_idx").on(t.topicId, t.topicPosition),
 ]);
 
 export const settings = pgTable("settings", {
@@ -67,6 +91,7 @@ export const attempts = pgTable("attempts", {
   mode: text("mode", { enum: ["practice", "exam"] }).notNull(),
   examId: uuid("exam_id").references(() => exams.id),
   chapterId: uuid("chapter_id").references(() => chapters.id),
+  topicId: uuid("topic_id").references(() => topics.id),
   status: text("status", { enum: ["in_progress", "submitted"] }).notNull().default("in_progress"),
   /** Cau hinh diem chot tai thoi diem bat dau, doi settings sau do khong anh huong. */
   scoring: jsonb("scoring").$type<Scoring>().notNull(),

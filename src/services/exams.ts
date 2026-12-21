@@ -82,7 +82,7 @@ export async function listExams(ctx: Ctx, opts: { publishedOnly: boolean }) {
   const rows = await ctx.db.select({
     id: schema.exams.id, title: schema.exams.title, durationMinutes: schema.exams.durationMinutes,
     published: schema.exams.published, createdAt: schema.exams.createdAt,
-    questionCount: sql<number>`(select count(*)::int from ${schema.examQuestions} where ${schema.examQuestions.examId} = ${schema.exams.id})`,
+    questionCount: sql<number>`(select count(*)::int from ${schema.examQuestions} where ${schema.examQuestions.examId} = "exams"."id")`,
   }).from(schema.exams).where(opts.publishedOnly ? eq(schema.exams.published, true) : undefined).orderBy(desc(schema.exams.createdAt));
   return rows;
 }

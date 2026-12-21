@@ -2,12 +2,19 @@ import { z } from "zod";
 import type { AnswerKey, PublicContent, Response, Scoring } from "./types";
 
 const text = z.string().trim().min(1).max(5000);
+const optText = z.string().trim().max(5000);
+const image = z.string().uuid().optional();
+const four = z.tuple([optText, optText, optText, optText]);
+
+/** Khong co anh thi de bai va 4 phuong an/y bat buoc phai co chu. */
+const needsText = (c: { statement: string; image?: string; options?: string[]; statements?: string[] }) =>
+  !!c.image || (c.statement.length > 0 && (c.options ?? c.statements ?? ["x"]).every((o) => o.length > 0));
 
 export const contentSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("mcq"), statement: text, options: z.tuple([text, text, text, text]) }),
-  z.object({ type: z.literal("tf"), statement: text, statements: z.tuple([text, text, text, text]) }),
-  z.object({ type: z.literal("numeric"), statement: text, unit: z.string().trim().max(50).optional() }),
-]);
+  z.object({ type: z.literal("mcq"), statement: optText, image, options: four }),
+  z.object({ type: z.literal("tf"), statement: optText, image, statements: four }),
+  z.object({ type: z.literal("numeric"), statement: optText, image, unit: z.string().trim().max(50).optional() }),
+]).refine(needsText, { message: "Thiếu đề bài hoặc phương án (chỉ được để trống khi câu có ảnh đề)" });
 
 export const answerKeySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("mcq"), correct: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]) }),

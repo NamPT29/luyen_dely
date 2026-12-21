@@ -23,6 +23,8 @@ type ItemRow = typeof I.$inferSelect;
 export interface ItemView {
   questionId: string;
   position: number;
+  /** So cau theo tai lieu goc (luyen chuyen de), vd "Cau 12". */
+  displayNumber?: number;
   content: PublicContent;
   response: Response | null;
   /** true: khong con sua duoc cau tra loi. */
@@ -37,8 +39,10 @@ export interface AttemptView {
   status: "in_progress" | "submitted";
   examId: string | null;
   chapterId: string | null;
+  topicId: string | null;
   examTitle: string | null;
   chapterName: string | null;
+  topicTitle: string | null;
   startedAt: string;
   deadlineAt: string | null;
   serverNow: string;
@@ -86,6 +90,15 @@ async function buildView(ctx: Ctx, attempt: AttemptRow, items: ItemRow[]): Promi
     const [e] = await ctx.db.select({ title: schema.exams.title }).from(schema.exams).where(eq(schema.exams.id, attempt.examId));
     examTitle = e?.title ?? null;
   }
+  let topicTitle: string | null = null;
+  let numbers = new Map<string, number>();
+  if (attempt.topicId) {
+    const [t] = await ctx.db.select({ title: schema.topics.title }).from(schema.topics).where(eq(schema.topics.id, attempt.topicId));
+    topicTitle = t?.title ?? null;
+    const qs = items.length ? await ctx.db.select({ id: schema.questions.id, n: schema.questions.topicPosition }).from(schema.questions)
+      .where(inArray(schema.questions.id, items.map((i) => i.questionId))) : [];
+    numbers = new Map(qs.filter((q) => q.n != null).map((q) => [q.id, q.n!]));
+  }
   if (attempt.chapterId) {
     const [c] = await ctx.db.select({ name: schema.chapters.name }).from(schema.chapters).where(eq(schema.chapters.id, attempt.chapterId));
     chapterName = c?.name ?? null;
@@ -93,7 +106,7 @@ async function buildView(ctx: Ctx, attempt: AttemptRow, items: ItemRow[]): Promi
   const submitted = attempt.status === "submitted";
   return {
     id: attempt.id, mode: attempt.mode, status: attempt.status,
-    examId: attempt.examId, chapterId: attempt.chapterId, examTitle, chapterName,
+    examId: attempt.examId, chapterId: attempt.chapterId, topicId: attempt.topicId, examTitle, chapterName, topicTitle,
     startedAt: attempt.startedAt.toISOString(),
     deadlineAt: attempt.deadlineAt?.toISOString() ?? null,
     serverNow: ctx.now().toISOString(),
@@ -101,7 +114,11 @@ async function buildView(ctx: Ctx, attempt: AttemptRow, items: ItemRow[]): Promi
     autoSubmitted: attempt.autoSubmitted,
     score: submitted ? attempt.score : null,
     maxScore: submitted ? attempt.maxScore : null,
-    items: items.sort((a, b) => a.position - b.position).map((it) => toItemView(attempt, it)),
+    items: items.sort((a, b) => a.position - b.position).map((it) => {
+      const v = toItemView(attempt, it);
+      const n = numbers.get(it.questionId);
+      return n == null ? v : { ...v, displayNumber: n };
+    }),
   };
 }
 
@@ -118,6 +135,8 @@ async function snapshotItems(ctx: Ctx, tx: Tx, attemptId: string, questionIds: s
 
 export const practiceSchema = z.object({
   chapterId: z.string().uuid().optional(),
+  /** Luyen ca chuyen de: lay het cau, dung thu tu tai lieu. */
+  topicId: z.string().uuid().optional(),
   levels: z.array(z.number().int().min(1).max(4)).max(4).optional(),
   count: z.number().int().min(1).max(50).default(10),
   /** Chi lay cac cau trong so cau sai cua chinh hoc sinh. */
@@ -126,6 +145,7 @@ export const practiceSchema = z.object({
 
 export async function startPractice(ctx: Ctx, userId: string, input: unknown): Promise<AttemptView> {
   const d = practiceSchema.parse(input);
+  if (d.topicId) return startTopicPractice(ctx, userId, d.topicId);
   if (!d.chapterId && !d.onlyWrong) throw badRequest("Cần chọn chương");
   const conds = [
     eq(schema.questions.active, true),
@@ -146,6 +166,28 @@ export async function startPractice(ctx: Ctx, userId: string, input: unknown): P
       userId, mode: "practice", chapterId: d.chapterId ?? null, scoring, startedAt: ctx.now(),
     }).returning({ id: A.id });
     await snapshotItems(ctx, tx, a!.id, picked);
+    return a!.id;
+  });
+  return getAttemptView(ctx, userId, id);
+}
+
+/** Luyen chuyen de: neu dang co luot do thi tiep tuc, khong tao luot moi. */
+async function startTopicPractice(ctx: Ctx, userId: string, topicId: string): Promise<AttemptView> {
+  const [topic] = await ctx.db.select().from(schema.topics).where(eq(schema.topics.id, topicId));
+  if (!topic) throw notFound("Không tìm thấy chuyên đề");
+  const [open] = await ctx.db.select({ id: A.id }).from(A)
+    .where(and(eq(A.userId, userId), eq(A.topicId, topicId), eq(A.status, "in_progress")));
+  if (open) return getAttemptView(ctx, userId, open.id);
+  const ids = (await ctx.db.select({ id: schema.questions.id }).from(schema.questions)
+    .where(and(eq(schema.questions.topicId, topicId), eq(schema.questions.active, true)))
+    .orderBy(schema.questions.topicPosition, schema.questions.createdAt).limit(300)).map((r) => r.id);
+  if (ids.length === 0) throw badRequest("Chuyên đề chưa có câu hỏi");
+  const scoring = await getDefaultScoring(ctx);
+  const id = await ctx.db.transaction(async (tx) => {
+    const [a] = await tx.insert(A).values({
+      userId, mode: "practice", chapterId: topic.chapterId, topicId, scoring, startedAt: ctx.now(),
+    }).returning({ id: A.id });
+    await snapshotItems(ctx, tx, a!.id, ids);
     return a!.id;
   });
   return getAttemptView(ctx, userId, id);
@@ -307,10 +349,11 @@ export async function listAttempts(ctx: Ctx, userId: string, limit = 50) {
   const rows = await ctx.db.select({
     id: A.id, mode: A.mode, status: A.status, startedAt: A.startedAt, submittedAt: A.submittedAt,
     deadlineAt: A.deadlineAt, autoSubmitted: A.autoSubmitted,
-    score: A.score, maxScore: A.maxScore, examTitle: schema.exams.title, chapterName: schema.chapters.name,
-    questionCount: sql<number>`(select count(*)::int from ${I} where ${I.attemptId} = ${A.id})`,
+    score: A.score, maxScore: A.maxScore, examTitle: schema.exams.title, chapterName: schema.chapters.name, topicTitle: schema.topics.title,
+    questionCount: sql<number>`(select count(*)::int from ${I} where ${I.attemptId} = "attempts"."id")`,
   }).from(A).leftJoin(schema.exams, eq(A.examId, schema.exams.id))
     .leftJoin(schema.chapters, eq(A.chapterId, schema.chapters.id))
+    .leftJoin(schema.topics, eq(A.topicId, schema.topics.id))
     .where(eq(A.userId, userId)).orderBy(desc(A.startedAt)).limit(Math.min(limit, 200));
   // diem chi hien sau khi nop
   return rows.map((r) => (r.status === "submitted" ? r : { ...r, score: null, maxScore: null }));

@@ -1,0 +1,123 @@
+"use client";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, ChevronDown, FileText, Upload } from "lucide-react";
+import type { TopicImportPreview } from "@/services/topics";
+import { Badge, LEVEL_LABEL } from "../ui";
+
+const FORMAT = [
+  ["Tiêu đề Heading 1", "“Dạng 1. …” → một chuyên đề"],
+  ["Tiêu đề Heading 2", "“6.1. Vật thả rơi” → chuyên đề con “Dạng 6.1. …”"],
+  ["Ảnh", "Ảnh chụp đề (lời dẫn + 4 phương án) của câu ngay bên dưới"],
+  ["Câu N. Lời giải (đáp án trong PDF: B)", "Số câu và đáp án. Thiếu đáp án thì lấy “Chọn B” cuối lời giải"],
+  ["Các đoạn tiếp theo", "Lời giải; dòng “Lưu ý: câu này mình tự giải…” được bỏ"],
+  ["Câu tự luận", "Bỏ qua (chưa hỗ trợ chấm tự luận)"],
+];
+
+export function WordImportForm({ chapters }: { chapters: { id: string; name: string }[] }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [chapterId, setChapterId] = useState(chapters.find((c) => /động học/i.test(c.name))?.id ?? chapters[0]?.id ?? "");
+  const [level, setLevel] = useState(2);
+  const [prev, setPrev] = useState<TopicImportPreview | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+
+  const send = async (mode: "preview" | "commit", f = file, ch = chapterId) => {
+    if (!f) return;
+    setBusy(true); setMsg(null);
+    const fd = new FormData();
+    fd.set("file", f); fd.set("mode", mode); fd.set("chapterId", ch); fd.set("level", String(level));
+    const r = await fetch("/api/admin/topics/import", { method: "POST", body: fd });
+    const j = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: j.error ?? "Có lỗi xảy ra" });
+    if (mode === "preview") { setPrev(j); setOpen(j.topics?.[0]?.title ?? null); }
+    else { setPrev(null); setFile(null); setMsg({ ok: true, text: `Đã nhập ${j.inserted} câu${j.topicsCreated ? `, tạo ${j.topicsCreated} chuyên đề mới` : ""}${j.duplicates ? `, bỏ qua ${j.duplicates} câu đã có` : ""}.` }); }
+  };
+  const fresh = prev ? prev.total - prev.duplicates : 0;
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="space-y-4">
+        <section className="card grid gap-4 p-5 sm:grid-cols-[1fr_180px]">
+          <div><label className="label" htmlFor="ch">Nhập vào chương</label>
+            <select id="ch" className="input" value={chapterId} onChange={(e) => { setChapterId(e.target.value); if (file) void send("preview", file, e.target.value); }}>
+              {chapters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select></div>
+          <div><label className="label" htmlFor="lv">Mức độ mặc định</label>
+            <select id="lv" className="input" value={level} onChange={(e) => setLevel(Number(e.target.value))}>{[1, 2, 3, 4].map((l) => <option key={l} value={l}>{l}. {LEVEL_LABEL[l]}</option>)}</select></div>
+          <div onClick={() => input.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && input.current?.click()}
+            onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0] ?? null; setFile(f); setPrev(null); if (f) void send("preview", f); }}
+            className="flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed border-slate-300 px-5 py-6 transition hover:border-slate-400 hover:bg-slate-50 sm:col-span-2">
+            <FileText className="size-9 shrink-0 text-slate-400" />
+            <div className="min-w-0"><p className="truncate font-medium text-slate-800">{file ? file.name : "Kéo thả file .docx vào đây hoặc bấm để chọn"}</p><p className="text-xs text-slate-500">Tối đa 25MB. Hệ thống đọc và cho xem trước, chưa ghi gì.</p></div>
+            <input ref={input} type="file" accept=".docx" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ""; setFile(f); setPrev(null); if (f) void send("preview", f); }} />
+          </div>
+        </section>
+
+        {busy && <p className="text-sm text-slate-500">Đang đọc file…</p>}
+        {msg && (
+          <div className={`flex items-start gap-2 rounded-lg px-4 py-3 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`} role="status">
+            {msg.ok ? <CheckCircle2 className="mt-0.5 size-4" /> : <AlertTriangle className="mt-0.5 size-4" />}
+            <span>{msg.text} {msg.ok && <Link className="link" href={`/chapters/${chapterId}`}>Xem trang chương →</Link>}</span>
+          </div>
+        )}
+
+        {prev && (
+          <section className="space-y-4">
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="card py-3"><p className="text-2xl font-bold">{prev.topics.length}</p><p className="text-xs text-slate-500">chuyên đề</p></div>
+              <div className="card py-3"><p className="text-2xl font-bold text-emerald-600">{fresh}</p><p className="text-xs text-slate-500">câu sẽ nhập</p></div>
+              <div className="card py-3"><p className={`text-2xl font-bold ${prev.warnings.length ? "text-amber-600" : ""}`}>{prev.warnings.length + prev.duplicates}</p><p className="text-xs text-slate-500">bỏ qua</p></div>
+            </div>
+            {(prev.warnings.length > 0 || prev.duplicates > 0) && (
+              <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                {prev.duplicates > 0 && <li>• {prev.duplicates} câu đã có trong ngân hàng (nhập trước đó) – sẽ bỏ qua.</li>}
+                {prev.warnings.map((w, i) => <li key={i}>• {w.topic} · Câu {w.number}: {w.message}</li>)}
+                {prev.skippedNotes > 0 && <li className="text-amber-700">• Đã bỏ {prev.skippedNotes} dòng ghi chú “Lưu ý: câu này mình tự giải…” khỏi lời giải.</li>}
+              </ul>
+            )}
+            {prev.topics.map((t) => (
+              <div key={t.title} className="card overflow-hidden">
+                <button className="flex w-full items-center gap-3 px-5 py-4 text-left" onClick={() => setOpen(open === t.title ? null : t.title)} aria-expanded={open === t.title}>
+                  <span className="flex-1 font-semibold text-slate-900">{t.title}</span>
+                  {t.existing && <Badge tone="amber">Đã có – thêm câu mới</Badge>}
+                  <Badge tone="brand">{t.questions.length} câu</Badge>
+                  <ChevronDown className={`size-4 text-slate-400 transition ${open === t.title ? "rotate-180" : ""}`} />
+                </button>
+                {open === t.title && (
+                  <ul className="divide-y divide-slate-100 border-t border-slate-100">
+                    {t.questions.map((q) => (
+                      <li key={q.number} className={`grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] ${q.duplicate ? "opacity-50" : ""}`}>
+                        <div>
+                          <p className="mb-2 flex items-center gap-2 text-sm font-semibold">Câu {q.number} <Badge tone="green">Đáp án {q.answer}</Badge>{q.duplicate && <Badge>Đã có</Badge>}</p>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={q.image} alt={`Câu ${q.number}`} className="max-w-full rounded border border-slate-200" />
+                        </div>
+                        <p className="text-xs leading-relaxed whitespace-pre-line text-slate-600">{q.explanation || <i>Không có lời giải</i>}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+            <div className="flex items-center gap-3">
+              <button className="btn" disabled={busy || fresh === 0} onClick={() => send("commit")}><Upload className="size-4" />Nhập {fresh} câu vào {chapters.find((c) => c.id === chapterId)?.name}</button>
+              <span className="text-xs text-slate-500">Mức độ mặc định: {LEVEL_LABEL[level]} (sửa từng câu sau được)</span>
+            </div>
+          </section>
+        )}
+      </div>
+
+      <aside className="card h-fit p-5 text-sm lg:sticky lg:top-24">
+        <h2 className="mb-3 font-semibold text-slate-900">Cấu trúc file được nhận</h2>
+        <dl className="space-y-2.5">
+          {FORMAT.map(([k, v]) => <div key={k}><dt className="font-medium text-slate-800">{k}</dt><dd className="text-slate-500">{v}</dd></div>)}
+        </dl>
+        <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-500">Nhập lại cùng file (hoặc file đã bổ sung câu) sẽ chỉ thêm câu mới, nhận biết câu đã có qua ảnh đề.</p>
+      </aside>
+    </div>
+  );
+}

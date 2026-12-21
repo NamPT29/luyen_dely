@@ -1,0 +1,77 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { parseTopicDocx, WordFileError } from "@/lib/import/word";
+import { checkPracticeItem, getAttemptView, saveAnswer, startPractice } from "@/services/attempts";
+import { chapterOverview, commitTopicImport, getImage, previewTopicImport } from "@/services/topics";
+import { listQuestions } from "@/services/questions";
+import { testCtx } from "./helpers";
+
+const FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/chuyen-de-mau.docx"));
+
+describe("đọc file Word chuyên đề", () => {
+  it("tách chuyên đề theo tiêu đề, ảnh -> đề, đáp án, lời giải; bỏ ghi chú tự giải", async () => {
+    const r = await parseTopicDocx(FIXTURE);
+    expect(r.topics.map((t) => [t.title, t.questions.map((q) => `${q.number}${"ABCD"[q.answer]}`)])).toEqual([
+      ["Dạng 1. Chuyển động thẳng đều", ["1C", "3A"]], // câu 3: đáp án lấy từ "Chọn A" trong lời giải
+      ["Dạng 2.1. Vật thả rơi", ["1D"]], // tiêu đề con "2.1." -> "Dạng 2.1."; đáp án chữ thường "d"
+    ]);
+    const q1 = r.topics[0]!.questions[0]!;
+    expect(q1.explanation).toBe("s = v.t = 5.10 = 50 m\n→ Chọn C.");
+    expect(q1.image.mime).toBe("image/png");
+    expect(r.skippedNotes).toBe(1);
+    expect(r.warnings.map((w) => [w.number, w.message.split(" ")[0]])).toEqual([[2, "Câu"], [4, "Không"]]); // tự luận, thiếu ảnh
+  });
+
+  it("file hỏng báo lỗi rõ ràng", async () => {
+    await expect(parseTopicDocx(Buffer.from("not a docx"))).rejects.toBeInstanceOf(WordFileError);
+  });
+});
+
+describe("nhập chuyên đề & luyện theo chuyên đề", () => {
+  it("xem trước không ghi DB; nhập tạo chuyên đề + câu có ảnh; nhập lại không trùng", async () => {
+    const t = await testCtx();
+    const ch = t.chapters[1]!.id;
+    const prev = await previewTopicImport(t.ctx, FIXTURE, ch);
+    expect(prev).toMatchObject({ total: 3, duplicates: 0 });
+    expect(prev.topics[0]!.questions[0]!.image).toMatch(/^data:image\/png;base64,/);
+    expect(await listQuestions(t.ctx)).toHaveLength(0);
+
+    expect(await commitTopicImport(t.ctx, FIXTURE, { chapterId: ch, level: 3 })).toMatchObject({ inserted: 3, duplicates: 0, topicsCreated: 2 });
+    const qs = await listQuestions(t.ctx);
+    expect(qs).toHaveLength(3);
+    expect(qs.every((q) => q.level === 3 && q.topicId && q.content.image)).toBe(true);
+    const img = await getImage(t.ctx, qs[0]!.content.image!);
+    expect(img.mime).toBe("image/png");
+    expect(img.data.subarray(1, 4).toString()).toBe("PNG");
+
+    expect(await commitTopicImport(t.ctx, FIXTURE, { chapterId: ch })).toMatchObject({ inserted: 0, duplicates: 3, topicsCreated: 0 });
+    expect((await previewTopicImport(t.ctx, FIXTURE, ch)).duplicates).toBe(3);
+    expect(await listQuestions(t.ctx)).toHaveLength(3);
+  });
+
+  it("luyện chuyên đề: đúng thứ tự, số câu theo tài liệu, tiếp tục lượt đang dở, tiến độ trên trang chương", async () => {
+    const t = await testCtx();
+    const ch = t.chapters[1]!.id;
+    await commitTopicImport(t.ctx, FIXTURE, { chapterId: ch });
+    let ov = await chapterOverview(t.ctx, t.studentId, ch);
+    expect(ov.topics.map((x) => [x.title, x.total, x.done])).toEqual([["Dạng 1. Chuyển động thẳng đều", 2, 0], ["Dạng 2.1. Vật thả rơi", 1, 0]]);
+
+    const v = await startPractice(t.ctx, t.studentId, { topicId: ov.topics[0]!.id });
+    expect(v.topicTitle).toBe("Dạng 1. Chuyển động thẳng đều");
+    expect(v.items.map((i) => i.displayNumber)).toEqual([1, 3]);
+    expect(JSON.stringify(v)).not.toContain("Chọn C"); // lời giải chưa lộ
+    expect(v.items[0]!.content).toMatchObject({ type: "mcq", options: ["", "", "", ""] });
+
+    const qid = v.items[0]!.questionId;
+    await saveAnswer(t.ctx, t.studentId, v.id, qid, { type: "mcq", choice: 2 });
+    const checked = await checkPracticeItem(t.ctx, t.studentId, v.id, qid);
+    expect(checked.reveal).toMatchObject({ result: { status: "correct" }, explanation: "s = v.t = 5.10 = 50 m\n→ Chọn C." });
+
+    const again = await startPractice(t.ctx, t.studentId, { topicId: ov.topics[0]!.id });
+    expect(again.id).toBe(v.id); // tiếp tục, không tạo lượt mới
+    ov = await chapterOverview(t.ctx, t.studentId, ch);
+    expect(ov.topics[0]).toMatchObject({ done: 1, correctCount: 1, inProgressId: v.id });
+    expect((await getAttemptView(t.ctx, t.studentId, v.id)).items[1]!.reveal).toBeUndefined();
+  });
+});

@@ -25,19 +25,19 @@ const CELL: Record<Cell, string> = {
   blank: "border-slate-300 bg-slate-100 text-slate-500",
 };
 
-export function Palette({ sections, flags, onJump, reviewing }: { sections: Section[]; flags: Set<string>; onJump: (id: string) => void; reviewing: boolean }) {
+export function Palette({ sections, flags, onJump, reviewing, plain = false, practice = false }: { sections: Section[]; flags: Set<string>; onJump: (id: string) => void; reviewing: boolean; plain?: boolean; practice?: boolean }) {
   return (
     <div className="space-y-4">
       {sections.map((s) => (
         <div key={s.type}>
-          <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">Phần {SECTION_META[s.type].roman}</p>
+          {!plain && <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">Phần {SECTION_META[s.type].roman}</p>}
           <div className="grid grid-cols-6 gap-1.5">
             {s.items.map(({ item, number }) => {
               const st = cellState(item);
               const flagged = flags.has(item.questionId) && !item.reveal;
               return (
                 <button key={item.questionId} onClick={() => onJump(item.questionId)} title={`Câu ${number}`}
-                  aria-label={`Phần ${SECTION_META[s.type].roman} câu ${number}, ${CELL_LABEL[st]}${flagged ? ", đã đánh dấu" : ""}`}
+                  aria-label={`${plain ? "" : `Phần ${SECTION_META[s.type].roman} `}câu ${number}, ${CELL_LABEL[st]}${flagged ? ", đã đánh dấu" : ""}`}
                   className={`relative grid aspect-square place-items-center rounded-md border text-sm font-semibold transition ${CELL[st]}`}>
                   {number}
                   {flagged && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-amber-400 ring-2 ring-white" />}
@@ -50,7 +50,9 @@ export function Palette({ sections, flags, onJump, reviewing }: { sections: Sect
       <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-500">
         {(reviewing
           ? ([["correct", "Đúng"], ["partial", "Đúng một phần"], ["wrong", "Sai"], ["blank", "Bỏ trống"]] as const)
-          : ([["answered", "Đã trả lời"], ["started", "Chưa đủ ý"], ["empty", "Chưa làm"]] as const)
+          : practice
+            ? ([["correct", "Đúng"], ["wrong", "Sai"], ["answered", "Chưa kiểm tra"], ["empty", "Chưa làm"]] as const)
+            : ([["answered", "Đã trả lời"], ["started", "Chưa đủ ý"], ["empty", "Chưa làm"]] as const)
         ).map(([k, label]) => (
           <span key={k} className="flex items-center gap-1.5"><span className={`size-3 rounded-sm border ${CELL[k]}`} />{label}</span>
         ))}

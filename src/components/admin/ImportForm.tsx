@@ -68,7 +68,7 @@ export function ImportForm() {
             <FileSpreadsheet className="size-10 text-slate-400" />
             {file ? <p className="mt-3 font-medium text-slate-900">{file.name}</p> : <p className="mt-3 font-medium text-slate-700">Kéo thả file vào đây hoặc bấm để chọn</p>}
             <p className="mt-1 text-xs text-slate-500">Định dạng .xlsx, tối đa 5MB / 2000 dòng</p>
-            <input ref={input} type="file" accept=".xlsx" className="hidden" onChange={(e) => pick(e.target.files?.[0] ?? null)} />
+            <input ref={input} type="file" accept=".xlsx" className="hidden" onChange={(e) => { pick(e.target.files?.[0] ?? null); e.target.value = ""; }} />
           </div>
         </Step>
 

@@ -17,6 +17,6 @@ export function buildSections(items: ItemView[]): Section[] {
   const sorted = [...items].sort((a, b) => a.position - b.position);
   return ORDER.map((type) => ({
     type,
-    items: sorted.filter((i) => i.content.type === type).map((item, k) => ({ item, number: k + 1 })),
+    items: sorted.filter((i) => i.content.type === type).map((item, k) => ({ item, number: item.displayNumber ?? k + 1 })),
   })).filter((s) => s.items.length > 0);
 }

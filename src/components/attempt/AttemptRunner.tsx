@@ -128,7 +128,7 @@ export function AttemptRunner({ initial }: { initial: AttemptView }) {
 
   const retry = async () => {
     setRetrying(true);
-    const body = view.examId ? { mode: "exam", examId: view.examId } : view.chapterId ? { mode: "practice", chapterId: view.chapterId } : { mode: "practice", onlyWrong: true };
+    const body = view.examId ? { mode: "exam", examId: view.examId } : view.topicId ? { mode: "practice", topicId: view.topicId } : view.chapterId ? { mode: "practice", chapterId: view.chapterId } : { mode: "practice", onlyWrong: true };
     const r = await fetch("/api/attempts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
     if (r.ok) router.push(`/attempts/${j.id}`); else { setNotice(j.error); setRetrying(false); }
@@ -143,7 +143,8 @@ export function AttemptRunner({ initial }: { initial: AttemptView }) {
   const answered = view.items.filter((i) => isComplete(i.response) || i.reveal).length;
   const unanswered = view.items.filter((i) => !i.reveal && cellState(i) !== "answered");
   const flaggedOpen = view.items.filter((i) => flags.has(i.questionId) && !i.reveal).length;
-  const title = view.examTitle ?? (view.chapterName ? `Luyện tập · ${view.chapterName}` : "Luyện lại câu sai");
+  const plain = !!view.topicId; // chuyen de: danh so theo tai lieu, khong chia phan
+  const title = view.examTitle ?? view.topicTitle ?? (view.chapterName ? `Luyện tập · ${view.chapterName}` : "Luyện lại câu sai");
   const danger = left != null && left <= 300;
 
   const visible = (st: string) =>
@@ -173,7 +174,7 @@ export function AttemptRunner({ initial }: { initial: AttemptView }) {
           <Progress value={total ? (answered / total) * 100 : 0} />
         </div>
       )}
-      <Palette sections={sections} flags={flags} onJump={jump} reviewing={done} />
+      <Palette sections={sections} flags={flags} onJump={jump} reviewing={done} plain={plain} practice={practice} />
       {!done && (
         <>
           <button className="btn w-full py-2.5" onClick={() => setConfirming(true)} disabled={submitting}>
@@ -194,7 +195,7 @@ export function AttemptRunner({ initial }: { initial: AttemptView }) {
             {done && <Badge tone="green">Đã nộp</Badge>}
           </div>
           <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{title}</h1>
-          <p className="mt-1 text-sm text-slate-500">{total} câu{view.deadlineAt && !done ? ` · nộp trước ${new Date(view.deadlineAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` : ""}</p>
+          <p className="mt-1 text-sm text-slate-500">{view.topicId && view.chapterName ? `${view.chapterName} · ` : ""}{total} câu{view.deadlineAt && !done ? ` · nộp trước ${new Date(view.deadlineAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` : ""}</p>
         </div>
       </div>
 
@@ -221,11 +222,13 @@ export function AttemptRunner({ initial }: { initial: AttemptView }) {
             const shown = s.items.filter(({ item }) => visible(cellState(item)));
             if (shown.length === 0) return null;
             return (
-              <section key={s.type} aria-labelledby={`sec-${s.type}`}>
-                <div className="mb-4 border-l-4 border-brand-600 pl-3">
-                  <h2 id={`sec-${s.type}`} className="font-bold text-slate-900">PHẦN {SECTION_META[s.type].roman}. {SECTION_META[s.type].title}</h2>
-                  <p className="text-sm text-slate-500">{SECTION_META[s.type].hint}</p>
-                </div>
+              <section key={s.type} aria-labelledby={plain ? undefined : `sec-${s.type}`}>
+                {!plain && (
+                  <div className="mb-4 border-l-4 border-brand-600 pl-3">
+                    <h2 id={`sec-${s.type}`} className="font-bold text-slate-900">PHẦN {SECTION_META[s.type].roman}. {SECTION_META[s.type].title}</h2>
+                    <p className="text-sm text-slate-500">{SECTION_META[s.type].hint}</p>
+                  </div>
+                )}
                 <div className="space-y-4">
                   {shown.map(({ item, number }) => (
                     <QuestionCard key={item.questionId} item={item} number={number} practice={practice} flagged={flags.has(item.questionId)}

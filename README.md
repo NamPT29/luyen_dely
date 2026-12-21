@@ -56,6 +56,17 @@ Mặc định theo đề tốt nghiệp THPT môn Vật lí từ 2025 (18 TN + 4
 - Trang kết quả: điểm thang 10, số câu đúng/sai theo từng phần, lọc câu sai/đúng/bỏ trống.
 - Trang quản trị: tạo đề theo ma trận có nút điền sẵn cấu trúc đề TN 2025 và hiện số câu có sẵn từng dòng.
 
+## Tài liệu chuyên đề (Word)
+
+Quản trị > Nhập câu hỏi > Tài liệu chuyên đề (Word). File `.docx` dạng tài liệu chuyên đề:
+
+- Heading 1 `Dạng 1. …` là một chuyên đề; Heading 2 `6.1. …` là chuyên đề con `Dạng 6.1. …`.
+- Một ảnh (chụp đề + 4 phương án) ngay trên dòng `Câu N. Lời giải (đáp án trong PDF: B)`.
+- Các đoạn sau đó là lời giải; dòng `Lưu ý: câu này mình tự giải…` được bỏ. Câu tự luận bị bỏ qua.
+
+Có bước xem trước. Nhập lại cùng file chỉ thêm câu mới (nhận biết qua mã băm ảnh). Ảnh lưu trong bảng `images`
+của Postgres. Học sinh mở trang chương để luyện từng chuyên đề theo đúng thứ tự và số câu trong tài liệu.
+
 ## Excel
 
 Hàng 1 là tiêu đề: `type, chapter, level, statement, a, b, c, d, answer, tolerance, tolerance_type, unit, explanation`.

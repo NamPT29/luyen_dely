@@ -1,11 +1,15 @@
 export const QUESTION_TYPES = ["mcq", "tf", "numeric"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
-/** Phan cong khai cua cau hoi (hoc sinh duoc thay). KHONG chua dap an. */
+/**
+ * Phan cong khai cua cau hoi (hoc sinh duoc thay). KHONG chua dap an.
+ * `image`: id anh de bai (vd de chup tu PDF). Khi co anh, cac phuong an/y co the de trong
+ * vi da nam trong anh; giao dien chi hien nut A-D / a-d.
+ */
 export type PublicContent =
-  | { type: "mcq"; statement: string; options: [string, string, string, string] }
-  | { type: "tf"; statement: string; statements: [string, string, string, string] }
-  | { type: "numeric"; statement: string; unit?: string };
+  | { type: "mcq"; statement: string; image?: string; options: [string, string, string, string] }
+  | { type: "tf"; statement: string; image?: string; statements: [string, string, string, string] }
+  | { type: "numeric"; statement: string; image?: string; unit?: string };
 
 /** Dap an (chi luu server, tach rieng khoi content). */
 export type AnswerKey =

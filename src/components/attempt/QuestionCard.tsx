@@ -4,6 +4,7 @@ import type { ItemView } from "@/services/attempts";
 import type { Response } from "@/lib/types";
 import { formatKey } from "@/lib/format";
 import { MathText } from "../Math";
+import { QuestionImage } from "../QuestionImage";
 import { Badge, STATUS_LABEL, STATUS_TONE, fmt } from "../ui";
 
 type TfAnswers = Extract<Response, { type: "tf" }>["answers"];
@@ -36,10 +37,12 @@ export function QuestionCard({ item, number, practice, flagged, onFlag, onChange
         )}
       </header>
 
-      <div className="leading-relaxed text-slate-900"><MathText text={c.statement} /></div>
+      {c.statement && <div className="leading-relaxed text-slate-900"><MathText text={c.statement} /></div>}
+      {c.image && <QuestionImage id={c.image} className={c.statement ? "mt-3" : ""} />}
 
       {c.type === "mcq" && (
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        // phuong an nam trong anh: chi hien 4 nut A-D gon
+        <div className={`mt-4 grid gap-2 ${c.options.every((o) => !o) ? "grid-cols-4 sm:max-w-md" : "sm:grid-cols-2"}`}>
           {c.options.map((o, i) => {
             const chosen = r.type === "mcq" && r.choice === i;
             const isKey = key?.type === "mcq" && key.correct === i;
@@ -53,7 +56,7 @@ export function QuestionCard({ item, number, practice, flagged, onFlag, onChange
               <button key={i} type="button" disabled={dis} onClick={() => onChange({ type: "mcq", choice: i })} aria-pressed={chosen}
                 className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition disabled:cursor-default ${tone}`}>
                 <span className={`grid size-7 shrink-0 place-items-center rounded-full border text-sm font-semibold ${dot}`}>{"ABCD"[i]}</span>
-                <span className="pt-0.5"><MathText text={o} /></span>
+                {o && <span className="pt-0.5"><MathText text={o} /></span>}
                 {rev && isKey && <Check className="ml-auto size-5 shrink-0 text-emerald-600" />}
                 {rev && chosen && !isKey && <X className="ml-auto size-5 shrink-0 text-rose-600" />}
               </button>
@@ -70,7 +73,7 @@ export function QuestionCard({ item, number, practice, flagged, onFlag, onChange
             const right = rev ? mine === k : undefined;
             return (
               <div key={i} className={`flex flex-col gap-2 border-b border-slate-200 px-4 py-3 last:border-b-0 sm:flex-row sm:items-center ${rev ? (right ? "bg-emerald-50/60" : "bg-rose-50/60") : ""}`}>
-                <div className="flex-1"><span className="mr-1 font-semibold">{"abcd"[i]})</span><MathText text={s} /></div>
+                <div className="flex-1"><span className="mr-1 font-semibold">{"abcd"[i]})</span>{s && <MathText text={s} />}</div>
                 <div className="flex shrink-0 items-center gap-2">
                   {[true, false].map((val) => {
                     const on = mine === val;
@@ -115,7 +118,7 @@ export function QuestionCard({ item, number, practice, flagged, onFlag, onChange
       {rev && (
         <div className="mt-5 rounded-lg border border-brand-100 bg-brand-50/60 p-4 text-sm">
           <p className="flex items-center gap-2 font-semibold text-brand-900"><Lightbulb className="size-4" />Đáp án: {key ? formatKey(key) : "–"}</p>
-          {rev.explanation ? <div className="mt-2 leading-relaxed text-slate-700"><MathText text={rev.explanation} /></div> : <p className="mt-2 text-slate-500">Chưa có lời giải cho câu này.</p>}
+          {rev.explanation ? <div className="mt-2 leading-relaxed whitespace-pre-line text-slate-700"><MathText text={rev.explanation} /></div> : <p className="mt-2 text-slate-500">Chưa có lời giải cho câu này.</p>}
         </div>
       )}
     </article>

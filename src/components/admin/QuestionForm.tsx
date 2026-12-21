@@ -4,11 +4,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Eye, Save } from "lucide-react";
 import { MathText } from "../Math";
+import { QuestionImage } from "../QuestionImage";
 import { LEVEL_LABEL, TYPE_LABEL } from "../ui";
 
 export interface QuestionFormInit {
   id?: string; chapterId: string; level: number; type: "mcq" | "tf" | "numeric"; statement: string; texts: string[];
   mcq: number; tf: boolean[]; answer: string; tolKind: "abs" | "rel"; tol: string; unit: string; explanation: string;
+  /** Anh de bai (giu nguyen khi sua). */
+  image?: string;
 }
 type Init = QuestionFormInit;
 
@@ -21,9 +24,10 @@ export function QuestionForm({ chapters, init }: { chapters: { id: string; name:
 
   const body = () => {
     const base = { chapterId: f.chapterId, level: f.level, explanation: f.explanation.trim() || null };
-    if (f.type === "mcq") return { ...base, content: { type: "mcq", statement: f.statement, options: f.texts }, answerKey: { type: "mcq", correct: f.mcq } };
-    if (f.type === "tf") return { ...base, content: { type: "tf", statement: f.statement, statements: f.texts }, answerKey: { type: "tf", answers: f.tf } };
-    return { ...base, content: { type: "numeric", statement: f.statement, ...(f.unit.trim() ? { unit: f.unit.trim() } : {}) },
+    const img = f.image ? { image: f.image } : {};
+    if (f.type === "mcq") return { ...base, content: { type: "mcq", statement: f.statement, ...img, options: f.texts }, answerKey: { type: "mcq", correct: f.mcq } };
+    if (f.type === "tf") return { ...base, content: { type: "tf", statement: f.statement, ...img, statements: f.texts }, answerKey: { type: "tf", answers: f.tf } };
+    return { ...base, content: { type: "numeric", statement: f.statement, ...img, ...(f.unit.trim() ? { unit: f.unit.trim() } : {}) },
       answerKey: { type: "numeric", answer: Number(f.answer.replace(",", ".")), tolerance: { kind: f.tolKind, value: Number((f.tol || "0").replace(",", ".")) / (f.tolKind === "rel" ? 100 : 1) } } };
   };
 
@@ -66,7 +70,14 @@ export function QuestionForm({ chapters, init }: { chapters: { id: string; name:
 
           <section className="card space-y-4 p-5">
             <div className="flex items-baseline justify-between"><h2 className="font-semibold text-slate-900">Nội dung</h2><span className="text-xs text-slate-400">Công thức: <code>$...$</code> hoặc <code>$$...$$</code></span></div>
-            <div><label className="label" htmlFor="statement">Đề bài</label>
+            {f.image && (
+              <div>
+                <p className="label">Ảnh đề bài</p>
+                <QuestionImage id={f.image} />
+                <button type="button" className="btn-ghost btn-sm mt-1 text-rose-600" onClick={() => set("image", undefined)}>Bỏ ảnh (khi đã gõ lại đề bằng chữ)</button>
+              </div>
+            )}
+            <div><label className="label" htmlFor="statement">Đề bài{f.image ? " (không bắt buộc khi có ảnh)" : ""}</label>
               <textarea id="statement" className="input font-mono text-[13px]" rows={4} value={f.statement} onChange={(e) => set("statement", e.target.value)} placeholder="Ví dụ: Vật rơi tự do trong $2\,\mathrm{s}$..." /></div>
             {f.type !== "numeric" && (
               <div className="space-y-2">
@@ -103,12 +114,13 @@ export function QuestionForm({ chapters, init }: { chapters: { id: string; name:
         <section className="card h-fit p-5 lg:sticky lg:top-24">
           <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-900"><Eye className="size-4" />Xem trước (học sinh thấy)</h2>
           <div className="rounded-lg border border-slate-200 p-4">
-            <p className="leading-relaxed">{f.statement ? <MathText text={f.statement} /> : <span className="text-slate-400">Đề bài sẽ hiện ở đây…</span>}</p>
+            {f.statement ? <p className="leading-relaxed"><MathText text={f.statement} /></p> : !f.image && <p className="text-slate-400">Đề bài sẽ hiện ở đây…</p>}
+            {f.image && <QuestionImage id={f.image} className="mt-2" />}
             {f.type !== "numeric" && (
               <ul className="mt-3 space-y-1.5 text-sm">
                 {f.texts.map((t, i) => (
                   <li key={i} className={`rounded-md border px-3 py-1.5 ${f.type === "mcq" && f.mcq === i ? "border-emerald-300 bg-emerald-50" : "border-slate-200"}`}>
-                    <b>{f.type === "mcq" ? "ABCD"[i] + "." : "abcd"[i] + ")"}</b> {t ? <MathText text={t} /> : <span className="text-slate-400">…</span>}
+                    <b>{f.type === "mcq" ? "ABCD"[i] + "." : "abcd"[i] + ")"}</b> {t ? <MathText text={t} /> : <span className="text-slate-400">{f.image ? "(trong ảnh)" : "…"}</span>}
                     {f.type === "tf" && <span className={`float-right text-xs font-semibold ${f.tf[i] ? "text-emerald-600" : "text-rose-600"}`}>{f.tf[i] ? "Đ" : "S"}</span>}
                   </li>
                 ))}
@@ -116,7 +128,7 @@ export function QuestionForm({ chapters, init }: { chapters: { id: string; name:
             )}
             {f.type === "numeric" && <p className="mt-3 text-sm text-slate-600">Đáp án: <b>{f.answer || "…"}</b> {f.unit} {Number(f.tol) > 0 && <span className="text-slate-400">(± {f.tol}{f.tolKind === "rel" ? "%" : ""})</span>}</p>}
           </div>
-          {f.explanation && <div className="mt-4 rounded-lg bg-brand-50/60 p-4 text-sm"><p className="mb-1 font-semibold text-brand-900">Lời giải</p><MathText text={f.explanation} /></div>}
+          {f.explanation && <div className="mt-4 rounded-lg bg-brand-50/60 p-4 text-sm whitespace-pre-line"><p className="mb-1 font-semibold text-brand-900">Lời giải</p><MathText text={f.explanation} /></div>}
         </section>
       </div>
     </form>

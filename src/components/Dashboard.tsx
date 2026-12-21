@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowRight, BookMarked, CheckCircle2, Clock, FileText, Play, RotateCcw, Target, Trophy } from "lucide-react";
+import { ArrowRight, BookMarked, BookOpen, CheckCircle2, Clock, FileText, Play, RotateCcw, Target, Trophy } from "lucide-react";
 import type { StudentDashboard } from "@/services/dashboard";
 import { Badge, LEVEL_LABEL, Progress, StatCard, fmt } from "./ui";
 
@@ -132,17 +132,20 @@ export function Dashboard({ name, data }: { name: string; data: StudentDashboard
             return (
               <div key={c.id} className="card flex flex-col p-5">
                 <p className="text-xs font-semibold tracking-wide text-brand-600 uppercase">{label}</p>
-                <h3 className="mt-1 font-semibold text-slate-900">{title}</h3>
+                <h3 className="mt-1 font-semibold text-slate-900"><Link href={`/chapters/${c.id}`} className="hover:text-brand-700">{title}</Link></h3>
                 <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
                   <span>Đã làm {c.done}/{c.total} câu</span>
                   {c.done > 0 && <span>Đúng {Math.round((c.correctCount / c.done) * 100)}%</span>}
                 </div>
                 <Progress value={pct} className="mt-1.5" tone={c.total > 0 && c.correctCount >= c.total ? "green" : "brand"} />
                 <div className="mt-5 flex-1" />
-                <button className="btn-secondary w-full" disabled={c.total === 0 || busy !== null}
-                  onClick={() => start(key, { mode: "practice", chapterId: c.id, count, ...(levels.length ? { levels } : {}) })}>
-                  {c.total === 0 ? "Chưa có câu hỏi" : busy === key ? "Đang mở…" : <>Luyện ngay <ArrowRight className="size-4" /></>}
-                </button>
+                <div className="flex gap-2">
+                  {c.topics > 0 && <Link href={`/chapters/${c.id}`} className="btn flex-1"><BookOpen className="size-4" />{c.topics} chuyên đề</Link>}
+                  <button className={`${c.topics > 0 ? "btn-secondary" : "btn-secondary w-full"} flex-1`} disabled={c.total === 0 || busy !== null} title="Chọn ngẫu nhiên theo số câu và mức độ đã chọn"
+                    onClick={() => start(key, { mode: "practice", chapterId: c.id, count, ...(levels.length ? { levels } : {}) })}>
+                    {c.total === 0 ? "Chưa có câu hỏi" : busy === key ? "Đang mở…" : c.topics > 0 ? <>Ngẫu nhiên</> : <>Luyện ngay <ArrowRight className="size-4" /></>}
+                  </button>
+                </div>
               </div>
             );
           })}
