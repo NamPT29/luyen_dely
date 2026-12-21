@@ -12,7 +12,9 @@ export function getDb(): Db {
   if (!g.__db) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL chua duoc cau hinh: tao file .env o thu muc goc du an (xem .env.example) roi khoi dong lai server");
-    g.__db = drizzle(postgres(url, { max: 10 }), { schema }) as unknown as Db;
+    // Serverless (Vercel) + pooler (Neon/Supabase): it ket noi moi instance, tat prepared statement
+    const serverless = !!process.env.VERCEL;
+    g.__db = drizzle(postgres(url, { max: serverless ? 1 : 10, prepare: false }), { schema }) as unknown as Db;
   }
   return g.__db;
 }
