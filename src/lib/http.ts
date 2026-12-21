@@ -31,9 +31,24 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<unknown>
         return NextResponse.json({ error: "Dữ liệu không hợp lệ", issues: e.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, { status: 400 });
       }
       console.error(e);
-      return NextResponse.json({ error: "Lỗi máy chủ" }, { status: 500 });
+      const hint = process.env.NODE_ENV === "production" ? null : dbHint(e);
+      return NextResponse.json({ error: hint ? `Lỗi máy chủ: ${hint}` : "Lỗi máy chủ" }, { status: 500 });
     }
   };
+}
+
+/** Loi cau hinh/ket noi CSDL hay gap khi chay tren may (chi hien khi dev, khong lo chi tiet). */
+export function dbHint(e: unknown): string | null {
+  for (let cur: unknown = e, i = 0; cur && i < 5; cur = (cur as { cause?: unknown }).cause, i++) {
+    const { code, message } = cur as { code?: string; message?: string };
+    if (code === "ECONNREFUSED") return "không kết nối được PostgreSQL – kiểm tra dịch vụ PostgreSQL đã chạy chưa";
+    if (code === "ENOTFOUND") return "sai địa chỉ máy chủ trong DATABASE_URL (file .env)";
+    if (code === "28P01" || code === "28000") return "sai tên đăng nhập hoặc mật khẩu PostgreSQL trong DATABASE_URL (file .env)";
+    if (code === "3D000") return "chưa có cơ sở dữ liệu – tạo database rồi chạy: npm run db:migrate";
+    if (code === "42P01" || code === "42703") return "cơ sở dữ liệu chưa cập nhật – chạy: npm run db:migrate";
+    if (message?.includes("DATABASE_URL")) return "chưa có file .env với DATABASE_URL ở thư mục dự án";
+  }
+  return null;
 }
 
 export async function readJson(req: Request): Promise<unknown> {
