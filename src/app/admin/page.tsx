@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FileQuestion, Plus, Search, Upload } from "lucide-react";
+import { ChevronRight, FileQuestion, Plus, Search, Upload } from "lucide-react";
 import { pageAdmin } from "@/lib/pages";
 import { ctx } from "@/lib/server";
 import { countQuestions, listChapters, listQuestions, questionCounts, type QuestionFilter } from "@/services/questions";
-import { listTopics } from "@/services/topics";
+import { adminTree, listTopics } from "@/services/topics";
+import { AdminTree, kindLabel } from "@/components/admin/AdminTree";
 import { QuestionTable } from "@/components/admin/QuestionTable";
 import { EmptyState, LEVEL_LABEL, PageHeader, StatCard, TYPE_LABEL } from "@/components/ui";
 import { CheckCircle2, EyeOff, Layers } from "lucide-react";
@@ -18,28 +19,34 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await pageAdmin();
   const sp = await searchParams;
-  const f = { chapter: one(sp.chapter), topic: one(sp.topic), level: one(sp.level), type: one(sp.type), status: one(sp.status), q: one(sp.q), page: Math.max(1, Number(one(sp.page)) || 1) };
+  const f = { chapter: one(sp.chapter), kind: one(sp.kind), topic: one(sp.topic), level: one(sp.level), type: one(sp.type), status: one(sp.status), q: one(sp.q), page: Math.max(1, Number(one(sp.page)) || 1) };
   const c = ctx();
   const type = f.type === "mcq" || f.type === "tf" || f.type === "numeric" ? f.type : undefined;
   const uuid = (v: string) => (/^[0-9a-f-]{36}$/i.test(v) ? v : undefined);
   const filter: QuestionFilter = {
-    chapterId: uuid(f.chapter), topicId: uuid(f.topic), level: f.level ? Number(f.level) : undefined, type,
+    chapterId: uuid(f.chapter), topicId: uuid(f.topic),
+    kind: f.kind === "qualitative" || f.kind === "quantitative" || f.kind === "none" ? f.kind : undefined,
+    level: f.level ? Number(f.level) : undefined, type,
     active: f.status === "active" ? true : f.status === "hidden" ? false : undefined, search: f.q || undefined,
   };
-  const filtered = !!(f.chapter || f.topic || f.level || f.type || f.status || f.q);
-  const [qs, chapters, counts, topics, total] = await Promise.all([
+  const filtered = !!(f.chapter || f.kind || f.topic || f.level || f.type || f.status || f.q);
+  const [qs, chapters, counts, topics, total, tree] = await Promise.all([
     listQuestions(c, { ...filter, limit: PAGE + 1, offset: (f.page - 1) * PAGE }),
     listChapters(c),
     questionCounts(c),
     listTopics(c),
     filtered ? countQuestions(c, filter) : Promise.resolve(null),
+    adminTree(c),
   ]);
   const topicName = new Map(topics.map((t) => [t.id, (t.kind === "qualitative" ? "Định tính · " : "Định lượng · ") + t.title.replace(/^(Dạng [\d.]+)\..*$/, "$1")]));
   const name = new Map(chapters.map((x) => [x.id, x.name.replace(/^Chương\s+(\d+)\.\s*/, "C$1. ")]));
   const sum = (pred: (r: (typeof counts)[number]) => boolean) => counts.filter(pred).reduce((s, r) => s + r.n, 0);
   const hasMore = qs.length > PAGE;
   const href = (page: number) => `/admin?${new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([k, v]) => k !== "page" && v)), page: String(page) } as Record<string, string>)}`;
-  const topicOptions = topics.filter((t) => !f.chapter || t.chapterId === f.chapter);
+  const curChapter = chapters.find((x) => x.id === f.chapter);
+  const curTopic = topics.find((t) => t.id === f.topic);
+  const crumbs = [curChapter?.name, f.kind ? kindLabel(f.kind) : null, curTopic?.title].filter(Boolean) as string[];
+  const keep = { chapter: f.chapter, kind: f.kind, topic: f.topic };
 
   return (
     <div>
@@ -54,19 +61,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           value={<span className="text-xl">{sum((r) => r.active && r.type === "mcq")} · {sum((r) => r.active && r.type === "tf")} · {sum((r) => r.active && r.type === "numeric")}</span>} />
       </div>
 
-      <form className="card mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4" method="get">
-        <div className="relative lg:col-span-2">
+      <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+          <AdminTree tree={tree} sel={keep} />
+        </div>
+        <div className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center gap-1 text-sm">
+            <Link href="/admin" className="text-slate-500 hover:text-brand-700">Tất cả câu hỏi</Link>
+            {crumbs.map((x, i) => (
+              <span key={i} className="flex items-center gap-1"><ChevronRight className="size-3.5 text-slate-400" />
+                <span className={i === crumbs.length - 1 ? "font-semibold text-slate-900" : "text-slate-500"}>{x}</span></span>
+            ))}
+            {total != null && <span className="ml-2 text-slate-400">· {total} câu</span>}
+          </div>
+      <form className="card mb-4 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto]" method="get">
+        {Object.entries(keep).map(([k, v]) => v ? <input key={k} type="hidden" name={k} value={v} /> : null)}
+        <div className="relative sm:col-span-2 xl:col-span-1">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
           <input name="q" defaultValue={f.q} placeholder="Tìm trong đề bài…" className="input pl-9" aria-label="Tìm kiếm" />
         </div>
-        <select name="chapter" defaultValue={f.chapter} className="input" aria-label="Chương">
-          <option value="">Mọi chương</option>
-          {chapters.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
-        <select name="topic" defaultValue={f.topic} className="input" aria-label="Chuyên đề">
-          <option value="">Mọi chuyên đề</option>
-          {topicOptions.map((t) => <option key={t.id} value={t.id}>{(t.kind === "qualitative" ? "Định tính · " : "Định lượng · ") + t.title} ({t.questionCount})</option>)}
-        </select>
         <select name="type" defaultValue={f.type} className="input" aria-label="Dạng">
           <option value="">Mọi dạng</option>
           {Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -80,7 +93,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </select>
         <div className="flex gap-2">
           <button className="btn flex-1">Lọc</button>
-          {filtered && <Link href="/admin" className="btn-ghost">Xoá lọc</Link>}
+          {(f.q || f.type || f.level || f.status) && <Link href={`/admin?${new URLSearchParams(Object.entries(keep).filter(([, v]) => v) as [string, string][])}`} className="btn-ghost">Xoá lọc</Link>}
         </div>
       </form>
 
@@ -91,10 +104,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <QuestionTable
           key={JSON.stringify(f)}
           total={total}
-          filter={{ ...filter, search: filter.search }}
+          chapters={chapters.map((x) => ({ id: x.id, name: x.name }))}
+          filter={filter}
           rows={qs.slice(0, PAGE).map((q) => ({
             id: q.id, active: q.active, type: q.type, level: q.level,
-            topicLabel: q.topicId ? `${topicName.get(q.topicId) ?? ""} · Câu ${q.topicPosition}` : null,
+            topicLabel: q.topicId ? (f.topic ? `Câu ${q.topicPosition}` : `${topicName.get(q.topicId) ?? ""} · Câu ${q.topicPosition}`) : null,
             statement: q.content.statement ?? "", image: q.content.image ?? null,
             chapterName: name.get(q.chapterId) ?? "",
           }))}
@@ -109,6 +123,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           }
         />
       )}
+        </div>
+      </div>
     </div>
   );
 }

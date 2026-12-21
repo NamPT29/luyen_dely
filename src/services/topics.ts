@@ -160,3 +160,24 @@ export async function chapterOverview(ctx: Ctx, userId: string, chapterId: strin
   };
 }
 export type ChapterOverview = Awaited<ReturnType<typeof chapterOverview>>;
+
+// ---------------------------------------------------------------- cay quan ly (admin)
+
+/** Chuong -> dinh tinh / dinh luong -> chuyen de, kem so cau (ca cau dang an). */
+export async function adminTree(ctx: Ctx) {
+  const chapters = await ctx.db.select().from(schema.chapters).orderBy(asc(schema.chapters.position));
+  const topics = await ctx.db.select().from(T).orderBy(asc(T.position));
+  const counts = await ctx.db.select({ chapterId: Q.chapterId, topicId: Q.topicId, n: sql<number>`count(*)::int` })
+    .from(Q).groupBy(Q.chapterId, Q.topicId);
+  const n = (pred: (c: (typeof counts)[number]) => boolean) => counts.filter(pred).reduce((s, c) => s + c.n, 0);
+  return chapters.map((ch) => {
+    const kinds = TOPIC_KINDS.map((kind) => {
+      const ts = topics.filter((t) => t.chapterId === ch.id && t.kind === kind)
+        .map((t) => ({ id: t.id, title: t.title, total: n((c) => c.topicId === t.id) }))
+        .filter((t) => t.total > 0);
+      return { kind, total: ts.reduce((s, t) => s + t.total, 0), topics: ts };
+    });
+    return { id: ch.id, name: ch.name, total: n((c) => c.chapterId === ch.id), loose: n((c) => c.chapterId === ch.id && !c.topicId), kinds };
+  });
+}
+export type AdminTree = Awaited<ReturnType<typeof adminTree>>;

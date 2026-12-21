@@ -1,4 +1,5 @@
-import { and, count, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
+import { QueryBuilder } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { schema } from "@/db";
 import { badRequest, notFound } from "@/lib/http";
@@ -6,6 +7,8 @@ import { questionInputSchema, type QuestionInput } from "@/lib/schemas";
 import type { Ctx } from "./context";
 
 const q = schema.questions;
+/** tao subquery khong can ket noi DB */
+const ctxFree = new QueryBuilder();
 
 /** Cac ham trong file nay tra ve CA dap an: chi goi tu route admin. */
 export async function createQuestion(ctx: Ctx, input: unknown) {
@@ -44,8 +47,12 @@ export async function getQuestion(ctx: Ctx, id: string) {
   return row;
 }
 
+export type KindFilter = "qualitative" | "quantitative" | "none";
 export interface QuestionFilter {
-  chapterId?: string; topicId?: string; level?: number; type?: "mcq" | "tf" | "numeric"; active?: boolean; limit?: number; offset?: number;
+  chapterId?: string; topicId?: string;
+  /** dinh tinh / dinh luong (theo chuyen de) hoac "none" = cau le khong thuoc chuyen de */
+  kind?: KindFilter;
+  level?: number; type?: "mcq" | "tf" | "numeric"; active?: boolean; limit?: number; offset?: number;
   /** Tim trong de bai. */
   search?: string;
 }
@@ -54,6 +61,8 @@ function filterWhere(f: QuestionFilter): SQL | undefined {
   return and(...[
     f.chapterId ? eq(q.chapterId, f.chapterId) : undefined,
     f.topicId ? eq(q.topicId, f.topicId) : undefined,
+    f.kind === "none" ? isNull(q.topicId)
+      : f.kind ? inArray(q.topicId, ctxFree.select({ id: schema.topics.id }).from(schema.topics).where(eq(schema.topics.kind, f.kind))) : undefined,
     f.level ? eq(q.level, f.level) : undefined,
     f.type ? eq(q.type, f.type) : undefined,
     f.active === undefined ? undefined : eq(q.active, f.active),
@@ -62,7 +71,12 @@ function filterWhere(f: QuestionFilter): SQL | undefined {
 }
 
 export async function listQuestions(ctx: Ctx, f: QuestionFilter = {}) {
-  return ctx.db.select().from(q).where(filterWhere(f)).orderBy(desc(q.createdAt), q.topicPosition)
+  // trong mot chuong/chuyen de: theo thu tu tai lieu (chuyen de -> Cau 1, 2, 3...); con lai: moi nhat truoc
+  const ordered = f.chapterId || f.topicId || f.kind;
+  const order = ordered
+    ? [sql`(select ${schema.topics.position} from ${schema.topics} where ${schema.topics.id} = ${q.topicId}) asc nulls last`, asc(q.topicPosition), desc(q.createdAt)]
+    : [desc(q.createdAt), asc(q.topicPosition)];
+  return ctx.db.select().from(q).where(filterWhere(f)).orderBy(...order)
     .limit(Math.min(f.limit ?? 50, 200)).offset(f.offset ?? 0);
 }
 
@@ -71,16 +85,21 @@ export async function countQuestions(ctx: Ctx, f: QuestionFilter = {}) {
   return r?.n ?? 0;
 }
 
-export const deleteInputSchema = z.union([
+const selectionSchema = z.union([
   z.object({ ids: z.array(z.string().uuid()).min(1).max(5000) }),
   z.object({
     filter: z.object({
       chapterId: z.string().uuid().optional(), topicId: z.string().uuid().optional(),
+      kind: z.enum(["qualitative", "quantitative", "none"]).optional(),
       level: z.number().int().min(1).max(4).optional(), type: z.enum(["mcq", "tf", "numeric"]).optional(),
       active: z.boolean().optional(), search: z.string().max(200).optional(),
     }),
   }),
 ]);
+
+export const deleteInputSchema = selectionSchema;
+type Selection = z.infer<typeof selectionSchema>;
+const selectionWhere = (d: Selection) => ("ids" in d ? inArray(q.id, d.ids) : filterWhere(d.filter));
 
 /**
  * Xoa cau hoi. Cau da co hoc sinh lam hoac nam trong de thi KHONG xoa (giu lich su, diem) ma chuyen sang an.
@@ -89,7 +108,7 @@ export const deleteInputSchema = z.union([
 export async function deleteQuestions(ctx: Ctx, input: unknown) {
   const d = deleteInputSchema.parse(input);
   return ctx.db.transaction(async (tx) => {
-    const where = "ids" in d ? inArray(q.id, d.ids) : filterWhere(d.filter);
+    const where = selectionWhere(d);
     if (!where) throw badRequest("Cần chọn câu hoặc đặt bộ lọc trước khi xoá");
     const rows = await tx.select({ id: q.id, topicId: q.topicId, image: sql<string | null>`${q.content}->>'image'` }).from(q).where(where);
     if (rows.length === 0) return { deleted: 0, hidden: 0 };
@@ -139,4 +158,65 @@ export async function activeIdsByIds(ctx: Ctx, ids: string[]) {
 export async function questionCounts(ctx: Ctx) {
   return ctx.db.select({ chapterId: q.chapterId, level: q.level, type: q.type, active: q.active, n: count() })
     .from(q).groupBy(q.chapterId, q.level, q.type, q.active);
+}
+
+// ---------------------------------------------------------------- chuyen chuong
+
+export const moveInputSchema = z.intersection(selectionSchema, z.object({ toChapterId: z.string().uuid() }));
+
+/**
+ * Chuyen cau hoi sang chuong khac. Chuyen de di theo: neu chuong dich da co chuyen de cung ten + cung loai
+ * thi gop vao do, chua co thi chuyen nguyen chuyen de (hoac tao moi khi chi chuyen mot phan).
+ * Bai da lam khong bi anh huong (da chup lai noi dung luc lam).
+ */
+export async function moveQuestions(ctx: Ctx, input: unknown) {
+  const d = moveInputSchema.parse(input);
+  const T = schema.topics;
+  return ctx.db.transaction(async (tx) => {
+    const [target] = await tx.select().from(schema.chapters).where(eq(schema.chapters.id, d.toChapterId));
+    if (!target) throw badRequest("Không tìm thấy chương đích");
+    const where = selectionWhere(d);
+    if (!where) throw badRequest("Cần chọn câu hoặc đặt bộ lọc trước khi chuyển");
+    const rows = await tx.select({ id: q.id, chapterId: q.chapterId, topicId: q.topicId }).from(q).where(where);
+    const moving = rows.filter((r) => r.chapterId !== d.toChapterId);
+    if (moving.length === 0) return { moved: 0, topicsMoved: 0, topicsMerged: 0 };
+
+    let topicsMoved = 0, topicsMerged = 0;
+    const [{ pos } = { pos: 0 }] = await tx.select({ pos: max(T.position) }).from(T).where(eq(T.chapterId, d.toChapterId)) as { pos: number | null }[];
+    let nextPos = (pos ?? 0) + 1;
+    const ids0 = [...new Set(moving.map((r) => r.topicId).filter((x): x is string => !!x))];
+    const srcTopics = ids0.length ? await tx.select().from(T).where(inArray(T.id, ids0)).orderBy(asc(T.position)) : [];
+    const srcTopicIds = srcTopics.map((t) => t.id);
+    const dest = new Map<string, string>();
+    for (const src of srcTopics) {
+      const tid = src.id;
+      if (src.chapterId === d.toChapterId) continue;
+      const [same] = await tx.select().from(T).where(and(eq(T.chapterId, d.toChapterId), eq(T.kind, src.kind), eq(T.title, src.title)));
+      const movingHere = moving.filter((r) => r.topicId === tid).length;
+      const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(q).where(eq(q.topicId, tid));
+      if (same) { dest.set(tid, same.id); topicsMerged++; }
+      else if (movingHere === n) {
+        await tx.update(T).set({ chapterId: d.toChapterId, position: nextPos++ }).where(eq(T.id, tid));
+        dest.set(tid, tid); topicsMoved++;
+      } else {
+        const [created] = await tx.insert(T).values({ chapterId: d.toChapterId, kind: src.kind, title: src.title, position: nextPos++ }).returning();
+        dest.set(tid, created!.id); topicsMoved++;
+      }
+    }
+    const byDest = new Map<string | null, string[]>();
+    for (const r of moving) {
+      const k = r.topicId ? dest.get(r.topicId) ?? r.topicId : null;
+      byDest.set(k, [...(byDest.get(k) ?? []), r.id]);
+    }
+    for (const [topicId, ids] of byDest) {
+      await tx.update(q).set({ chapterId: d.toChapterId, topicId, updatedAt: ctx.now() }).where(inArray(q.id, ids));
+    }
+    // chuyen de nguon da trong (va chua co bai luyen nao gan vao) thi xoa
+    const emptied = srcTopicIds.filter((t) => dest.get(t) !== t);
+    if (emptied.length) await tx.execute(sql`
+      delete from ${T} t where t.id::text in (${sql.join(emptied.map((x) => sql`${x}`), sql`, `)})
+        and not exists (select 1 from ${q} where ${q.topicId} = t.id)
+        and not exists (select 1 from ${schema.attempts} where ${schema.attempts.topicId} = t.id)`);
+    return { moved: moving.length, topicsMoved, topicsMerged };
+  });
 }
