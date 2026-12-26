@@ -66,7 +66,10 @@ describe("đọc file Word chuyên đề", () => {
     const { PNG } = await import("pngjs");
     const img = PNG.sync.read(q1!.image!.data);
     expect([img.width, img.height]).toEqual([4, 5]); // 2 + 3 dong ghep doc
-    expect(r.warnings.map((w) => w.message)).toEqual([expect.stringContaining("Ghép 2 ảnh")]);
+    // "dap an: a) T = 4 s" va "dap an: A = 4 cm" khong phai phuong an A -> bo qua, khong cham nham
+    expect(r.warnings.map((w) => [w.number, w.message.split(" – ")[0]])).toEqual([
+      [1, expect.stringContaining("Ghép 2 ảnh")], [2, "Không tìm thấy đáp án A/B/C/D"], [3, "Không tìm thấy đáp án A/B/C/D"],
+    ]);
   });
 
   it("file hỏng báo lỗi rõ ràng", async () => {
