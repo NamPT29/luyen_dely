@@ -67,6 +67,8 @@ export function textOf(html: string): string {
 // Kieu 1 (de la anh chup): "Cau 3. Loi giai (dap an ...: B)" hoac "Loi giai (dap an ...: B)" ngay duoi anh
 const SOLUTION_HEAD_RE = /^Câu\s*(\d+)\s*[.:)]?\s*(?:Lời giải|Hướng dẫn giải|Hướng dẫn|Giải)\b\s*(?:\((.*)\))?\s*:?\s*$/i;
 const SOLUTION_RE = /^(?:Lời giải|Hướng dẫn giải|Hướng dẫn|Giải)\s*(?:\((.*)\))?\s*:?\s*$/i;
+// Kieu "anh + Loi giai cau 5:  a) Đ  b) S  c) Đ  d) Đ" (hoac "Loi giai cau 12: B"); so cau tu danh lai trong chuyen de
+const SOLUTION_NUM_RE = /^(?:Lời giải|Hướng dẫn giải)\s+câu\s*\d+[’']?(?:\s*\([^)]*\))?\s*:\s*(.*)$/iu;
 // Kieu 2 (de go chu): "Cau 3. <loi dan>", "A. ...", ..., "Dap an: B", "Giai: ..."
 const TEXT_QUESTION_RE = /^Câu\s*(\d+)\s*[.:)]\s*([\s\S]*)$/i;
 const ANSWER_LINE_RE = /^Đáp án\s*:?\s*([ABCD])\b/i;
@@ -267,11 +269,12 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     const head = tag === "p" ? text.match(SOLUTION_HEAD_RE) : null;
     const curIsText: boolean = (cur as Cur | null)?.text ?? false;
     const sol: RegExpMatchArray | null = tag === "p" && !head && pendingImages.length && !curIsText ? text.match(SOLUTION_RE) : null;
-    if (head || sol) {
+    const numSol: RegExpMatchArray | null = tag === "p" && !head && !sol && pendingImages.length && !curIsText ? text.match(SOLUTION_NUM_RE) : null;
+    if (head || sol || numSol) {
       flush();
-      const paren: string = (head ? head[2] : sol![1]) ?? "";
-      const tf = parseTf(paren.replace(/^[^:]*:/, ""));
-      const am = tf ? null : paren.match(ANSWER_RE);
+      const paren: string = (head ? head[2] : sol ? sol[1] : numSol![1]) ?? "";
+      const tf = parseTf(numSol ? paren : paren.replace(/^[^:]*:/, ""));
+      const am: RegExpMatchArray | null = tf ? null : numSol ? paren.match(/^([ABCD])(?![\p{L}\d])(?!\s*[=≈≠<>≤≥])/u) : paren.match(ANSWER_RE);
       const topic = currentTopic();
       cur = {
         topic, number: nextNumber(topic, head ? Number(head[1]) : undefined),

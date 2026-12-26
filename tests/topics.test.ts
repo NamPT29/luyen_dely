@@ -89,6 +89,16 @@ describe("đọc file Word chuyên đề", () => {
     expect(o.warnings).toEqual([]); // khong con "Chua phan dang"
   });
 
+  it("đề là ảnh + \"Lời giải câu N: a) Đ b) S …\" (hoặc \"…: B\"); số câu đánh lại trong chuyên đề", async () => {
+    const r = await parseTopicDocx(readFileSync(path.resolve(__dirname, "fixtures/loi-giai-cau-n.docx")));
+    expect(r.topics.map((t) => [t.title, t.questions.map((q) => [q.number, q.tf ? q.tf.map((x) => (x ? "Đ" : "S")).join("") : "ABCD"[q.answer]])])).toEqual([
+      ["Bài 1. Điện tích – Đúng/Sai tổng hợp", [[1, "ĐSĐS"], [2, "SSSĐ"]]],
+      ["Bài 2. Tụ điện – Đúng/Sai tổng hợp", [[1, "B"]]],
+    ]);
+    expect(r.topics[0]!.questions[0]!.explanation).toBe("a) Cọ xát.");
+    expect(r.warnings).toEqual([]);
+  });
+
   it("file hỏng báo lỗi rõ ràng", async () => {
     await expect(parseTopicDocx(Buffer.from("not a docx"))).rejects.toBeInstanceOf(WordFileError);
   });

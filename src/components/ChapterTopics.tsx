@@ -43,12 +43,15 @@ export function ChapterTopics({ data }: { data: ChapterOverview }) {
 
   // nhom chuyen de theo bai, giu dung thu tu
   const groups = useMemo(() => {
+    // cung "Bai N" thi chung 1 khoi du chuyen de duoc nhap sau (vd. bo Dung/Sai them vao cuoi)
     const out: { lesson: string | null; items: (Topic & { section: string })[] }[] = [];
+    const byLesson = new Map<string, (typeof out)[number]>();
     for (const t of data.topics.filter((x) => x.kind === kind)) {
       const { lesson, section } = splitLesson(t.title);
       const last = out[out.length - 1];
-      if (last && last.lesson === lesson) last.items.push({ ...t, section });
-      else out.push({ lesson, items: [{ ...t, section }] });
+      const g = lesson ? byLesson.get(lesson) : last && last.lesson === null ? last : undefined;
+      if (g) g.items.push({ ...t, section });
+      else { const n = { lesson, items: [{ ...t, section }] }; out.push(n); if (lesson) byLesson.set(lesson, n); }
     }
     return out;
   }, [data.topics, kind]);
