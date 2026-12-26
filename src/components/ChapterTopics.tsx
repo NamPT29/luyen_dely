@@ -88,7 +88,7 @@ export function ChapterTopics({ data }: { data: ChapterOverview }) {
   return (
     <div>
       <nav className="mb-3 flex flex-wrap items-center gap-1 text-sm text-slate-500" aria-label="Đường dẫn">
-        <Link href={`/lop/${grade}`} className="hover:text-brand-700">Lớp {grade}</Link>
+        <Link href={`/lop/${grade}/chuyen-de`} className="hover:text-brand-700">Lớp {grade}</Link>
         <ChevronRight className="size-3.5" />
         <Link href={`/lop/${grade}/chuyen-de`} className="hover:text-brand-700">Luyện chuyên đề</Link>
         <ChevronRight className="size-3.5" />

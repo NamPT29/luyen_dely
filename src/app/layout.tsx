@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: { default: "Luyện Lý – Luyện �
 
 const ADMIN_LINKS = [
   { href: "/admin", label: "Câu hỏi" },
-  { href: "/admin/import", label: "Nhập câu hỏi" },
+  { href: "/admin/import", label: "Nhập" },
   { href: "/admin/exams", label: "Đề thi" },
 ];
 
@@ -33,12 +33,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <span>Luyện <span className="text-brand-600">Lý</span></span>
             </Link>
             {user && (
-              <nav className={`order-last -mx-1 w-full min-w-0 items-center gap-1 overflow-x-auto px-1 pb-2 md:order-none md:flex md:w-auto md:flex-1 md:pb-0 ${user.role === "admin" ? "flex" : "hidden"}`} aria-label="Điều hướng chính">
+              <nav className={`order-last -mx-1 w-full min-w-0 items-center gap-1 overflow-x-auto px-1 pb-2 [scrollbar-width:none] md:order-none md:flex md:w-auto md:flex-1 md:pb-0 ${user.role === "admin" ? "flex" : "hidden"}`} aria-label="Điều hướng chính">
                 <span className="hidden shrink-0 items-center gap-0.5 md:flex"><StudentTopNav compact={user.role === "admin"} /></span>
                 {user.role === "admin" && (
                   <>
                     <span className="mx-2 hidden h-5 w-px shrink-0 bg-slate-200 md:block" aria-hidden />
-                    <span className="hidden shrink-0 text-xs font-semibold tracking-wide whitespace-nowrap text-slate-400 uppercase 2xl:inline">Quản trị</span>
                     <NavLinks links={ADMIN_LINKS} all={ADMIN_HREFS} />
                   </>
                 )}
@@ -49,7 +48,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <>
                   <div className="hidden items-center gap-2 md:flex">
                     <span className="grid size-8 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">{user.name.trim().charAt(0).toUpperCase()}</span>
-                    <div className="leading-tight">
+                    <div className="hidden leading-tight xl:block">
                       <p className="text-sm font-medium text-slate-900">{user.name}</p>
                       <p className="text-xs text-slate-500">{user.role === "admin" ? "Quản trị viên" : "Học sinh"}</p>
                     </div>

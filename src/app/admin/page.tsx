@@ -10,7 +10,7 @@ import { AdminTree, kindLabel } from "@/components/admin/AdminTree";
 import { QuestionTable } from "@/components/admin/QuestionTable";
 import { EmptyState, LEVEL_LABEL, PageHeader, StatCard, TYPE_LABEL } from "@/components/ui";
 import { CheckCircle2, Database, EyeOff, Layers } from "lucide-react";
-import { STORAGE_LIMIT_BYTES, formatBytes, storageStats } from "@/services/storage";
+import { STORAGE_LIMIT_BYTES, formatBytes, serverRegions, storageStats } from "@/services/storage";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Ngân hàng câu hỏi" };
@@ -41,6 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     adminTree(c),
     storageStats(c),
   ]);
+  const regions = serverRegions();
   const usedPct = Math.round((storage.databaseBytes / STORAGE_LIMIT_BYTES) * 100);
   const topicName = new Map(topics.map((t) => [t.id, (t.kind === "qualitative" ? "Định tính · " : t.kind === "exam" ? "Đề thi · " : "Định lượng · ") + t.title.replace(/^(Dạng [\d.]+)\..*$/, "$1")]));
   const name = new Map(chapters.map((x) => [x.id, `Lý ${x.grade} · ` + x.name.replace(/^Chương\s+(\d+)\.\s*/, "C$1. ")]));
@@ -65,7 +66,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           value={<span className="text-xl">{sum((r) => r.active && r.type === "mcq")} · {sum((r) => r.active && r.type === "tf")} · {sum((r) => r.active && r.type === "numeric")}</span>} />
         <StatCard icon={Database} label="Dung lượng CSDL" tone={usedPct >= 80 ? "red" : usedPct >= 50 ? "amber" : "slate"}
           value={<span className="text-xl">{formatBytes(storage.databaseBytes)}</span>}
-          hint={`${usedPct}% của ${formatBytes(STORAGE_LIMIT_BYTES)} (Neon miễn phí) · ảnh ${formatBytes(storage.images.bytes)}`} />
+          hint={`${usedPct}% của ${formatBytes(STORAGE_LIMIT_BYTES)} (Neon miễn phí) · ảnh ${formatBytes(storage.images.bytes)}${regions.db ? ` · CSDL ${regions.db}` : ""}${regions.server ? ` · máy chủ ${regions.server}` : ""}`} />
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">

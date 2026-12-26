@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
@@ -31,7 +32,8 @@ export async function destroySession() {
 export interface SessionUser { id: string; email: string; name: string; role: "student" | "admin" }
 
 /** Doc nguoi dung tu cookie; luon doi chieu DB de role/xoa tai khoan co hieu luc ngay. */
-export async function getCurrentUser(): Promise<SessionUser | null> {
+/** Dung chung trong 1 lan tai trang (layout + trang con chi hoi CSDL 1 lan). */
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   try {
@@ -44,7 +46,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   } catch {
     return null;
   }
-}
+});
 
 export async function requireUser(): Promise<SessionUser> {
   const u = await getCurrentUser();

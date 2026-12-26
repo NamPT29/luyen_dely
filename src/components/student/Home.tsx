@@ -80,7 +80,7 @@ export function Home({ name, data, counts, grade }: { name: string; data: Studen
             const empty = c.questions === 0 && c.exams === 0;
             return (
               <div key={c.grade} className={`card overflow-hidden p-0 ${c.grade === grade ? "ring-2 ring-brand-500" : ""}`}>
-                <Link href={`/lop/${c.grade}`} className={`relative block bg-gradient-to-br ${st.card} px-5 py-4 text-white`}>
+                <Link href={`/lop/${c.grade}/chuyen-de`} className={`relative block bg-gradient-to-br ${st.card} px-5 py-4 text-white`}>
                   <span className={`absolute -top-3 right-3 text-7xl font-black opacity-30 ${st.num}`} aria-hidden>{c.grade}</span>
                   <span className="text-xs font-medium text-white/80">Vật lí</span>
                   <span className="block text-xl font-bold">Lớp {c.grade}</span>

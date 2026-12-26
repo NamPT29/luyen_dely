@@ -35,3 +35,23 @@ export const formatBytes = (n: number) =>
   n >= 1024 * 1024 * 1024 ? `${(n / 1024 ** 3).toFixed(2).replace(".", ",")} GB`
     : n >= 1024 * 1024 ? `${(n / 1024 ** 2).toFixed(1).replace(".", ",")} MB`
       : `${Math.round(n / 1024)} KB`;
+
+/** Vung dat CSDL (doc tu ten may chu trong DATABASE_URL, khong lo mat khau) va vung chay may chu web. */
+export function serverRegions() {
+  let host = "";
+  try { host = new URL(process.env.DATABASE_URL ?? "").hostname; } catch { /* bo qua */ }
+  const db = host.match(/\.((?:[a-z]{2,}-)+\d)\.(?:aws|azure)\.neon\.tech$/)?.[1] ?? (host === "localhost" || host === "127.0.0.1" ? "local" : null);
+  return { db, server: process.env.VERCEL_REGION ?? null };
+}
+
+/** Thoi gian 1 luot hoi-dap toi CSDL (ms), lay nho nhat cua 3 lan cho on dinh. */
+export async function dbRoundTripMs(ctx: Ctx): Promise<number> {
+  await ctx.db.execute(sql`select 1`);
+  let best = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const t = performance.now();
+    await ctx.db.execute(sql`select 1`);
+    best = Math.min(best, performance.now() - t);
+  }
+  return Math.round(best);
+}
