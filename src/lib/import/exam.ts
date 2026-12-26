@@ -45,7 +45,8 @@ export function parseMcqAnswer(raw: string): 0 | 1 | 2 | 3 | null {
 
 /** "D – S – D – D" (hoac "Dung – Sai – ...") -> [true, false, true, true] */
 export function parseTfAnswer(raw: string): [boolean, boolean, boolean, boolean] | null {
-  const parts = raw.trim().split(/\s*[–—-]\s*|\s*[;,]\s*|\s+/).filter(Boolean);
+  // "a) Đ; b) S; c) Đ; d) Đ" -> bo nhan a) b) c) d)
+  const parts = raw.trim().replace(/(^|[\s;,])[a-d]\)\s*/gi, "$1").split(/\s*[–—-]\s*|\s*[;,]\s*|\s+/).filter(Boolean);
   if (parts.length !== 4) return null;
   const v = parts.map((p) => (/^(Đ|Đúng)$/i.test(p) ? true : /^(S|Sai)$/i.test(p) ? false : null));
   return v.every((x) => x !== null) ? (v as [boolean, boolean, boolean, boolean]) : null;
@@ -59,7 +60,8 @@ export function parseTfAnswer(raw: string): [boolean, boolean, boolean, boolean]
 export function parseShortAnswer(raw: string): ShortAnswer | null {
   let s = raw.trim();
   if (/[±√]/.test(s)) return null;
-  s = s.replace(/^≈\s*/, "").replace(/^[\p{L}]\w*\s*=\s*/u, "").replace(/^≈\s*/, "");
+  // bo ten dai luong phia truoc: "x = 4", "BC ≈ 0,75 m", "ε = 2,25", "|q| ≈ …"
+  s = s.replace(/^≈\s*/, "").replace(/^\|?\p{L}[\p{L}\d_']*\|?\s*[=≈]\s*/u, "").replace(/^≈\s*/, "");
   const m = s.match(/^([+\-−]?\d+(?:[.,]\d+)?)?\s*(π)?\s*(?:\/\s*(\d+))?\s*(.*)$/u);
   if (!m || (!m[1] && !m[2])) return null;
   const unit = m[4]!.replace(/\(.*?\)/g, "").trim();
@@ -159,8 +161,10 @@ export async function parseExamDocx(buf: Buffer): Promise<ExamParseResult> {
         const cells = [...inner.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => textOf(c[1]!));
         for (let i = 0; i + 1 < cells.length; i += 2) if (/^\d+$/.test(cells[i]!)) exam.quick.mcq.set(Number(cells[i]), cells[i + 1]!);
       } else {
+        // "Trac nghiem: 1C  2B  3D …" (bang dap an viet thanh dong chu)
+        if (/^Trắc nghiệm\s*:/i.test(text)) for (const c of text.matchAll(/(\d+)\s*([ABCD])(?![\p{L}\d])/gu)) exam.quick.mcq.set(Number(c[1]), c[2]!);
         const target = /^Đúng\s*\/\s*Sai/i.test(text) ? exam.quick.tf : /^Trả lời ngắn/i.test(text) ? exam.quick.numeric : null;
-        if (target) for (const c of text.replace(/^[^:]*?(?=Câu)/, "").matchAll(/Câu\s*(\d+)\s*:\s*([^;]+)/g)) target.set(Number(c[1]), c[2]!.trim());
+        if (target) for (const c of text.replace(/^[^:]*?(?=Câu)/, "").matchAll(/Câu\s*(\d+)\s*:\s*(.+?)\s*;?\s*(?=Câu\s*\d+\s*:|$)/g)) target.set(Number(c[1]), c[2]!.trim());
       }
       continue;
     }

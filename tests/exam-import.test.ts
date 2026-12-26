@@ -14,6 +14,15 @@ import { testCtx } from "./helpers";
 const FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/de-thi-mau.docx"));
 
 describe("đọc đáp án đề thi", () => {
+  it("đúng/sai dạng \"a) Đ; b) S; …\"; trả lời ngắn có tên đại lượng nhiều chữ", () => {
+    expect(parseTfAnswer("a) Đ; b) Đ; c) S; d) Đ")).toEqual([true, true, false, true]);
+    expect(parseTfAnswer("a) S; b) S; c) S; d) Đ;")).toEqual([false, false, false, true]);
+    expect(parseShortAnswer("BC ≈ 0,75 m")).toMatchObject({ answer: 0.75, unit: "m" });
+    expect(parseShortAnswer("ε = 2,25")).toMatchObject({ answer: 2.25, unit: "" });
+    expect(parseShortAnswer("U = 10 V (xem ⚠)")).toMatchObject({ answer: 10, unit: "V" });
+    expect(parseShortAnswer("|q| ≈ 2,0.10⁻⁸ C")).toBeNull();
+    expect(parseShortAnswer("C(−7,5 m; 0)")).toBeNull();
+  });
   it("trắc nghiệm: 1 đáp án; \"A hoặc B\" (đề lỗi, 2 đáp án) thì không chấm tự động", () => {
     expect(["D", "D (theo hướng dẫn)", "B.", "C – theo video"].map(parseMcqAnswer)).toEqual([3, 3, 1, 2]);
     expect(["A hoặc B", "A/B", "A, C", "B hay D", "A = 2 J", "Đáp án khác"].map(parseMcqAnswer)).toEqual([null, null, null, null, null, null]);
