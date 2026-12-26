@@ -20,8 +20,22 @@ describe("đọc đáp án đề thi", () => {
     expect(parseShortAnswer("BC ≈ 0,75 m")).toMatchObject({ answer: 0.75, unit: "m" });
     expect(parseShortAnswer("ε = 2,25")).toMatchObject({ answer: 2.25, unit: "" });
     expect(parseShortAnswer("U = 10 V (xem ⚠)")).toMatchObject({ answer: 10, unit: "V" });
-    expect(parseShortAnswer("|q| ≈ 2,0.10⁻⁸ C")).toBeNull();
+    expect(parseShortAnswer("|q| ≈ 2,0.10⁻⁸ C")).toMatchObject({ answer: 2, tolerance: { value: 0.05 }, unit: "×10⁻⁸ C" });
     expect(parseShortAnswer("C(−7,5 m; 0)")).toBeNull();
+    // luy thua, cong thuc -> khong cham; don vi co mu van giu
+    expect(parseShortAnswer("≈ 8.10¹⁵ phân tử")).toMatchObject({ answer: 8, tolerance: { value: 0.5 }, unit: "×10¹⁵ phân tử" });
+    expect(parseShortAnswer("F = 8.10⁻¹⁵ N")).toMatchObject({ answer: 8, unit: "×10⁻¹⁵ N" });
+    expect(parseShortAnswer("≈ 1,44.10²⁵")).toMatchObject({ answer: 1.44, unit: "×10²⁵" });
+    expect(parseShortAnswer("n = 9.10²⁴ m⁻³")).toMatchObject({ answer: 9, unit: "×10²⁴ m⁻³" });
+    expect(parseShortAnswer("p1 = 10⁵ Pa")).toBeNull();
+    expect(parseShortAnswer("F ≈ 7,3.10⁻¹⁷ N, hướng xuống")).toBeNull();
+    expect(parseShortAnswer("U_MN = 4,5.10⁹.Q")).toBeNull();
+    expect(parseShortAnswer("S = π(0,2.10⁻³)²")).toBeNull();
+    expect(parseShortAnswer("p = 2NkT/V")).toBeNull();
+    expect(parseShortAnswer("x ≈ 909 cm³")).toMatchObject({ answer: 909, unit: "cm³" });
+    expect(parseShortAnswer("9,8 m/s²")).toMatchObject({ answer: 9.8, unit: "m/s²" });
+    expect(parseShortAnswer("81%")).toMatchObject({ answer: 81, unit: "%" });
+    expect(parseShortAnswer("1,3π rad")).toMatchObject({ unit: "rad" });
   });
   it("trắc nghiệm: 1 đáp án; \"A hoặc B\" (đề lỗi, 2 đáp án) thì không chấm tự động", () => {
     expect(["D", "D (theo hướng dẫn)", "B.", "C – theo video"].map(parseMcqAnswer)).toEqual([3, 3, 1, 2]);
