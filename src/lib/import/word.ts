@@ -227,6 +227,8 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
       if (all.length) answer = LETTERS.indexOf(all[all.length - 1]![1]!.toUpperCase());
     }
     if (q.flawed) return warn("Đáp án ghi ⚠ đề lỗi / trùng phương án – bỏ qua để không chấm oan");
+    // de trac nghiem nhung khong phuong an nao dung (dap an ghi bang so): hoc sinh thay A–D ma phai go so -> bo
+    if (q.numeric && /phương án/i.test(explanation)) return warn("Đề có phương án A–D nhưng đáp án là số (không phương án nào đúng) – bỏ qua");
     if (q.essay) return warn("Câu tự luận (không có đáp án trắc nghiệm) – bỏ qua");
     if (answer == null || answer < 0) return warn("Không tìm thấy đáp án A/B/C/D (hoặc đáp số trả lời ngắn) – bỏ qua");
     const statement = q.stem.join("\n").trim();
@@ -307,7 +309,7 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
       const am0: RegExpMatchArray | null = tf || labelled ? null : numSol ? paren.match(/^([ABCD])(?![\p{L}\d])(?!\s*[=≈≠<>≤≥])/u) : paren.match(ANSWER_RE);
       const am: RegExpMatchArray | null = flawed ? null : am0;
       // tra loi ngan: chi voi de la anh, dap an la 1 so (+ don vi)
-      const numeric: ShortAnswer | null = !tf && !am && !flawed && !labelled && pendingImages.length && !/không có đáp án|xem lời giải/i.test(body) ? parseShortAnswer(body) : null;
+      const numeric: ShortAnswer | null = !tf && !am && !flawed && !labelled && pendingImages.length && !/không có đáp án|xem lời giải|⚠/i.test(body) ? parseShortAnswer(body) : null;
       const topic = currentTopic();
       cur = {
         topic, number: nextNumber(topic, head ? Number(head[1]) : undefined),

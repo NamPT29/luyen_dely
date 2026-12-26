@@ -100,7 +100,7 @@ describe("đọc file Word chuyên đề", () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it("câu trả lời ngắn (đề là ảnh); ghép 2 ảnh JPEG; bỏ đáp án \"A 310 K; B …\", \"A (⚠ đề lỗi)\", nhiều đáp số", async () => {
+  it("câu trả lời ngắn (đề là ảnh); ghép 2 ảnh JPEG; bỏ đáp án \"A 310 K; B …\", \"A (⚠ đề lỗi)\", nhiều đáp số, đáp số có ⚠", async () => {
     const r = await parseTopicDocx(SHORT_FIXTURE);
     const qs = r.topics[0]!.questions;
     expect(r.topics.map((t) => t.title)).toEqual(["Bài 4. Nhiệt dung – Nhiệt lượng – Rèn luyện: trả lời ngắn"]);
@@ -109,7 +109,8 @@ describe("đọc file Word chuyên đề", () => {
     ]);
     expect(qs[0]!.numeric!.tolerance).toEqual({ kind: "abs", value: 0.5 });
     expect(qs[0]!.image!.mime).toBe("image/jpeg"); // 2 anh JPEG ghep thanh 1
-    expect(r.warnings.map((w) => [w.number, w.message.split(" ")[0]])).toEqual([[1, "Ghép"], [3, "Không"], [4, "Đáp"], [5, "Không"]]);
+    expect(r.warnings.map((w) => [w.number, w.message.split(" ")[0]])).toEqual([[1, "Ghép"], [3, "Không"], [4, "Đáp"], [5, "Không"], [7, "Không"], [8, "Đề"]]);
+    // 7: dap so ghi "⚠" (dang tranh cai); 8: de co phuong an A–D nhung khong phuong an nao dung
   });
 
   it("file hỏng báo lỗi rõ ràng", async () => {
