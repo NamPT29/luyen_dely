@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import mammoth from "mammoth";
 import { PNG } from "pngjs";
+import { parseShortAnswer, type ShortAnswer } from "./shortAnswer";
 
 /**
  * Doc tai lieu chuyen de dang Word:
@@ -28,6 +29,8 @@ export interface ParsedQuestion {
   answer: 0 | 1 | 2 | 3;
   /** cau dung/sai 4 y: dap an tung y a-d; null = trac nghiem */
   tf: [boolean, boolean, boolean, boolean] | null;
+  /** cau tra loi ngan (de la anh): dap so + sai so; null = trac nghiem / dung-sai */
+  numeric: ShortAnswer | null;
   /** de dang chu (co the rong neu de la anh chup) */
   statement: string;
   options: [string, string, string, string];
@@ -101,6 +104,23 @@ export function stackPng(list: Buffer[]): Buffer | null {
     let y = 0;
     for (const p of pngs) { PNG.bitblt(p, out, 0, 0, p.width, p.height, 0, y); y += p.height; }
     return PNG.sync.write(out);
+  } catch {
+    return null;
+  }
+}
+
+/** Ghep anh bat ky (JPEG/PNG) theo chieu doc bang sharp; dung khi stackPng khong ghep duoc. */
+async function stackAny(list: { mime: string; data: Buffer }[]): Promise<{ mime: string; data: Buffer } | null> {
+  try {
+    const sharp = (await import("sharp")).default;
+    const metas = await Promise.all(list.map((i) => sharp(i.data).metadata()));
+    const width = Math.max(...metas.map((m) => m.width ?? 0));
+    const height = metas.reduce((n, m) => n + (m.height ?? 0), 0);
+    if (!width || !height) return null;
+    let top = 0;
+    const layers = list.map((i, k) => { const l = { input: i.data, top, left: 0 }; top += metas[k]!.height ?? 0; return l; });
+    const data = await sharp({ create: { width, height, channels: 3, background: "#ffffff" } }).composite(layers).jpeg({ quality: 90 }).toBuffer();
+    return { mime: "image/jpeg", data };
   } catch {
     return null;
   }
@@ -183,7 +203,7 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     return v;
   };
   type Cur = {
-    topic: string; number: number; answer: number | null; tf: ParsedQuestion["tf"]; essay: boolean; images: number[]; lines: string[];
+    topic: string; number: number; answer: number | null; tf: ParsedQuestion["tf"]; numeric?: ShortAnswer | null; flawed?: boolean; essay: boolean; images: number[]; lines: string[];
     text: boolean; stem: string[]; options: string[]; phase: "stem" | "options" | "solution";
   };
   let cur: Cur | null = null;
@@ -195,28 +215,31 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     return tp;
   };
 
+  const toStack: { q: ParsedQuestion; list: { mime: string; data: Buffer }[]; topic: string; number: number; at: number }[] = [];
   const flush = () => {
     if (!cur) return;
     const q: Cur = cur; cur = null;
     const warn = (message: string) => warnings.push({ topic: q.topic, number: q.number, message });
     const explanation = q.lines.join("\n").trim();
-    let answer = q.tf ? 0 : q.answer;
+    let answer = q.tf || q.numeric ? 0 : q.answer;
     if (answer == null && !q.essay) {
       const all = [...explanation.matchAll(CHOOSE_RE)];
       if (all.length) answer = LETTERS.indexOf(all[all.length - 1]![1]!.toUpperCase());
     }
+    if (q.flawed) return warn("Đáp án ghi ⚠ đề lỗi / trùng phương án – bỏ qua để không chấm oan");
     if (q.essay) return warn("Câu tự luận (không có đáp án trắc nghiệm) – bỏ qua");
-    if (answer == null || answer < 0) return warn("Không tìm thấy đáp án A/B/C/D – bỏ qua");
+    if (answer == null || answer < 0) return warn("Không tìm thấy đáp án A/B/C/D (hoặc đáp số trả lời ngắn) – bỏ qua");
     const statement = q.stem.join("\n").trim();
     const options = [0, 1, 2, 3].map((i) => q.options[i]?.trim() ?? "") as ParsedQuestion["options"];
     let image: ParsedImage | null = null;
+    let stackLater: { mime: string; data: Buffer }[] | null = null;
     if (q.images.length) {
       let img = imgs[q.images[q.images.length - 1]!]!;
       if (q.images.length > 1) {
         // de dai bi tach thanh nhieu anh lien nhau: ghep lai thanh 1 anh
         const stacked = stackPng(q.images.map((i) => imgs[i]!.data));
         if (stacked) { img = { mime: "image/png", data: stacked }; warn(`Ghép ${q.images.length} ảnh liền nhau thành 1 – nên xem lại ảnh có bị lẹm sang câu khác không`); }
-        else warn(`Có ${q.images.length} ảnh không ghép được (không phải PNG), chỉ dùng ảnh cuối`);
+        else stackLater = q.images.map((i) => imgs[i]!); // JPEG: ghep bang sharp sau vong doc
       }
       if (!IMAGE_MIMES.has(img.mime)) {
         if (!q.text) return warn(`Ảnh định dạng ${img.mime} chưa hỗ trợ (cần PNG/JPEG) – bỏ qua`);
@@ -232,10 +255,12 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     } else if (!image) return warn("Không có ảnh đề bài phía trên – bỏ qua");
     const tp = topicFor(q.topic);
     if (tp.questions.some((x) => x.number === q.number)) warn(`Trùng số câu ${q.number} trong cùng chuyên đề`);
-    tp.questions.push({
-      number: q.number, answer: answer as ParsedQuestion["answer"], tf: q.tf, explanation, statement, options, image,
+    const parsedQ: ParsedQuestion = {
+      number: q.number, answer: answer as ParsedQuestion["answer"], tf: q.tf, numeric: q.numeric ?? null, explanation, statement, options, image,
       key: q.text ? textKey(statement, options) : imageKey(image!.sha256),
-    });
+    };
+    tp.questions.push(parsedQ);
+    if (stackLater) toStack.push({ q: parsedQ, list: stackLater, topic: q.topic, number: q.number, at: warnings.length });
   };
 
   const blockRe = /<(h[1-6]|p|table|ul|ol|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/g;
@@ -274,12 +299,20 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
       flush();
       const paren: string = (head ? head[2] : sol ? sol[1] : numSol![1]) ?? "";
       const tf = parseTf(numSol ? paren : paren.replace(/^[^:]*:/, ""));
-      const am: RegExpMatchArray | null = tf ? null : numSol ? paren.match(/^([ABCD])(?![\p{L}\d])(?!\s*[=≈≠<>≤≥])/u) : paren.match(ANSWER_RE);
+      const body: string = numSol ? paren : paren.replace(/^[^:]*:\s*/, "");
+      // "A 310 K; B 353 K; C 77 K" (dien gia tri cho diem A, B, C) khong phai trac nghiem
+      const labelled: boolean = /^[ABCD]\s*[=:]?\s*[−-]?\d[^;]*;\s*[ABCD]\s*[=:]?\s*[−-]?\d/.test(body);
+      // "A (⚠ de loi)", "D (⚠ trung voi C)": cau loi -> khong cham
+      const flawed: boolean = /⚠/.test(body) && /lỗi|trùng|sai đề|không có đáp án/i.test(body);
+      const am0: RegExpMatchArray | null = tf || labelled ? null : numSol ? paren.match(/^([ABCD])(?![\p{L}\d])(?!\s*[=≈≠<>≤≥])/u) : paren.match(ANSWER_RE);
+      const am: RegExpMatchArray | null = flawed ? null : am0;
+      // tra loi ngan: chi voi de la anh, dap an la 1 so (+ don vi)
+      const numeric: ShortAnswer | null = !tf && !am && !flawed && !labelled && pendingImages.length && !/không có đáp án|xem lời giải/i.test(body) ? parseShortAnswer(body) : null;
       const topic = currentTopic();
       cur = {
         topic, number: nextNumber(topic, head ? Number(head[1]) : undefined),
-        answer: am ? LETTERS.indexOf(am[1]!.toUpperCase()) : null, tf,
-        essay: ESSAY_RE.test(paren), images: pendingImages, lines: [],
+        answer: am ? LETTERS.indexOf(am[1]!.toUpperCase()) : null, tf, numeric, flawed,
+        essay: !numeric && ESSAY_RE.test(paren), images: pendingImages, lines: [],
         text: false, stem: [], options: [], phase: "solution",
       };
       pendingImages = [];
@@ -331,5 +364,16 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     topic: "Chưa phân dạng", number: null,
     message: `${orphans} câu đầu file nằm trước tiêu đề Heading 1 đầu tiên nên xếp vào “Chưa phân dạng”. Nên thêm tiêu đề bài (vd “BÀI 2. …”) ở đầu file rồi nhập lại`,
   });
+  // ghep anh JPEG (bat dong bo); canh bao chen dung cho cua cau do
+  for (const { q, list, topic, number, at } of [...toStack].reverse()) {
+    const st = await stackAny(list);
+    let message = `Có ${list.length} ảnh không ghép được, chỉ dùng ảnh cuối`;
+    if (st && st.data.byteLength <= MAX_IMAGE_BYTES) {
+      q.image = { mime: st.mime, data: st.data, sha256: sha(st.data) };
+      if (!q.statement) q.key = imageKey(q.image.sha256);
+      message = `Ghép ${list.length} ảnh liền nhau thành 1 – nên xem lại ảnh có bị lẹm sang câu khác không`;
+    }
+    warnings.splice(at, 0, { topic, number, message });
+  }
   return { topics: topics.filter((t) => t.questions.length > 0), warnings, skippedNotes };
 }

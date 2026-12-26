@@ -114,7 +114,7 @@ export function WordImportForm({ chapters }: { chapters: { id: string; name: str
                     {t.questions.map((q) => (
                       <li key={q.number} className={`grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] ${q.duplicate ? "opacity-50" : ""}`}>
                         <div>
-                          <p className="mb-2 flex items-center gap-2 text-sm font-semibold">Câu {q.number} {q.type === "tf" && <Badge tone="violet">Đúng/Sai</Badge>}<Badge tone="green">Đáp án {q.answer}</Badge>{q.duplicate && <Badge>Đã có</Badge>}</p>
+                          <p className="mb-2 flex items-center gap-2 text-sm font-semibold">Câu {q.number} {q.type === "tf" && <Badge tone="violet">Đúng/Sai</Badge>}{q.type === "numeric" && <Badge tone="amber">Trả lời ngắn</Badge>}<Badge tone="green">Đáp án {q.answer}</Badge>{q.duplicate && <Badge>Đã có</Badge>}</p>
                           {q.statement && <p className="text-sm whitespace-pre-line text-slate-800">{q.statement}</p>}
                           {q.image && (
                             // eslint-disable-next-line @next/next/no-img-element

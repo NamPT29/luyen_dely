@@ -46,7 +46,7 @@ async function existingKeys(ctx: Ctx, parsed: WordParseResult) {
 
 export interface TopicImportPreview {
   topics: { title: string; existing: boolean; questions: {
-    number: number; answer: string; type: "mcq" | "tf"; statement: string; options: string[];
+    number: number; answer: string; type: "mcq" | "tf" | "numeric"; statement: string; options: string[];
     /** data URL de admin soat, null neu de khong co hinh */
     image: string | null;
     explanation: string; duplicate: boolean;
@@ -72,8 +72,8 @@ export async function previewTopicImport(ctx: Ctx, buf: Buffer, chapterId: strin
     title: t.title, existing: have.has(t.title),
     questions: t.questions.map((q) => ({
       number: q.number, statement: q.statement, options: q.options,
-      answer: q.tf ? q.tf.map((v) => (v ? "Đ" : "S")).join("") : "ABCD"[q.answer]!,
-      type: q.tf ? ("tf" as const) : ("mcq" as const),
+      answer: q.tf ? q.tf.map((v) => (v ? "Đ" : "S")).join("") : q.numeric ? `${String(q.numeric.answer).replace(".", ",")}${q.numeric.unit ? ` ${q.numeric.unit}` : ""}` : "ABCD"[q.answer]!,
+      type: q.tf ? ("tf" as const) : q.numeric ? ("numeric" as const) : ("mcq" as const),
       explanation: q.explanation, duplicate: dup.has(q.key),
       image: q.image ? `data:${q.image.mime};base64,${q.image.data.toString("base64")}` : null,
     })),
@@ -123,10 +123,15 @@ export async function commitTopicImport(ctx: Ctx, buf: Buffer, input: unknown) {
     const rows: Row[] = pending.map(({ q, topicId }) => {
       const img = q.image ? { image: imageId.get(q.image.sha256)! } : {};
       return {
-        chapterId: opts.chapterId, topicId, topicPosition: q.number, type: q.tf ? "tf" : "mcq", level: opts.level,
+        chapterId: opts.chapterId, topicId, topicPosition: q.number, type: q.tf ? "tf" : q.numeric ? "numeric" : "mcq", level: opts.level,
         ...(q.tf
           ? { content: { type: "tf", statement: q.statement, ...img, statements: ["", "", "", ""] }, answerKey: { type: "tf", answers: q.tf } }
-          : { content: { type: "mcq", statement: q.statement, ...img, options: q.options }, answerKey: { type: "mcq", correct: q.answer } }),
+          : q.numeric
+            ? {
+              content: { type: "numeric", statement: q.statement, ...img, ...(q.numeric.unit ? { unit: q.numeric.unit } : {}) },
+              answerKey: { type: "numeric", answer: q.numeric.answer, tolerance: q.numeric.tolerance },
+            }
+            : { content: { type: "mcq", statement: q.statement, ...img, options: q.options }, answerKey: { type: "mcq", correct: q.answer } }),
         explanation: q.explanation || null,
       } as Row;
     });

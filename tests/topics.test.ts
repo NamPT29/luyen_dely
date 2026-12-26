@@ -10,6 +10,7 @@ import { testCtx } from "./helpers";
 const FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/chuyen-de-mau.docx"));
 const LESSON_FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/bai-hoc-dung-sai.docx"));
 const TEXT_FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/chuyen-de-go-chu.docx"));
+const SHORT_FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/tra-loi-ngan.docx"));
 
 describe("đọc file Word chuyên đề", () => {
   it("tách chuyên đề theo tiêu đề, ảnh -> đề, đáp án, lời giải; bỏ ghi chú tự giải", async () => {
@@ -71,9 +72,9 @@ describe("đọc file Word chuyên đề", () => {
     expect([img.width, img.height]).toEqual([4, 5]); // 2 + 3 dong ghep doc
     // "dap an: a) T = 4 s" va "dap an: A = 4 cm" khong phai phuong an A -> bo qua, khong cham nham
     expect(r.warnings.map((w) => [w.number, w.message.split(" – ")[0]])).toEqual([
-      [1, expect.stringContaining("Ghép 2 ảnh")], [2, "Không tìm thấy đáp án A/B/C/D"], [3, "Không tìm thấy đáp án A/B/C/D"],
-      [4, "Không tìm thấy đáp án A/B/C/D"], // "C cach A 14 cm" la ten diem, khong phai phuong an C
-      [1, "Không tìm thấy đáp án A/B/C/D"], // "A ≈ 1,16.10⁶ J" la cong A, khong phai phuong an A
+      [1, expect.stringContaining("Ghép 2 ảnh")], [2, "Không tìm thấy đáp án A/B/C/D (hoặc đáp số trả lời ngắn)"], [3, "Không tìm thấy đáp án A/B/C/D (hoặc đáp số trả lời ngắn)"],
+      [4, "Không tìm thấy đáp án A/B/C/D (hoặc đáp số trả lời ngắn)"], // "C cach A 14 cm" la ten diem, khong phai phuong an C
+      [1, "Không tìm thấy đáp án A/B/C/D (hoặc đáp số trả lời ngắn)"], // "A ≈ 1,16.10⁶ J" la cong A, khong phai phuong an A
     ]);
   });
 
@@ -83,7 +84,7 @@ describe("đọc file Word chuyên đề", () => {
       ["250 câu trắc nghiệm Dòng điện", [[1, "A"], [2, "B"]]],
     ]);
     expect(r.topics[0]!.questions[1]!.explanation).toBe("I = q/t.\n⚠ Đáp án in là D.");
-    expect(r.warnings.map((w) => [w.number, w.message.split(" – ")[0]])).toEqual([[3, "Không tìm thấy đáp án A/B/C/D"]]); // "A = 2 J"
+    expect(r.warnings.map((w) => [w.number, w.message.split(" – ")[0]])).toEqual([[3, "Không tìm thấy đáp án A/B/C/D (hoặc đáp số trả lời ngắn)"]]); // "A = 2 J"
     const o = await parseTopicDocx(readFileSync(path.resolve(__dirname, "fixtures/on-tap-khong-tieu-de.docx")));
     expect(o.topics.map((t) => [t.title, t.questions.length])).toEqual([["Ôn tập Dòng điện", 1]]);
     expect(o.warnings).toEqual([]); // khong con "Chua phan dang"
@@ -97,6 +98,18 @@ describe("đọc file Word chuyên đề", () => {
     ]);
     expect(r.topics[0]!.questions[0]!.explanation).toBe("a) Cọ xát.");
     expect(r.warnings).toEqual([]);
+  });
+
+  it("câu trả lời ngắn (đề là ảnh); ghép 2 ảnh JPEG; bỏ đáp án \"A 310 K; B …\", \"A (⚠ đề lỗi)\", nhiều đáp số", async () => {
+    const r = await parseTopicDocx(SHORT_FIXTURE);
+    const qs = r.topics[0]!.questions;
+    expect(r.topics.map((t) => t.title)).toEqual(["Bài 4. Nhiệt dung – Nhiệt lượng – Rèn luyện: trả lời ngắn"]);
+    expect(qs.map((q) => [q.number, q.numeric ? `${q.numeric.answer} ${q.numeric.unit}` : "ABCD"[q.answer]])).toEqual([
+      [1, "5678 J/(kg.K)"], [2, "940500 J"], [6, "B"],
+    ]);
+    expect(qs[0]!.numeric!.tolerance).toEqual({ kind: "abs", value: 0.5 });
+    expect(qs[0]!.image!.mime).toBe("image/jpeg"); // 2 anh JPEG ghep thanh 1
+    expect(r.warnings.map((w) => [w.number, w.message.split(" ")[0]])).toEqual([[1, "Ghép"], [3, "Không"], [4, "Đáp"], [5, "Không"]]);
   });
 
   it("file hỏng báo lỗi rõ ràng", async () => {
@@ -148,6 +161,24 @@ describe("nhập chuyên đề & luyện theo chuyên đề", () => {
     await saveAnswer(t.ctx, t.studentId, v.id, tf.questionId, { type: "tf", answers: [true, false, true, true] });
     const checked = await checkPracticeItem(t.ctx, t.studentId, v.id, tf.questionId);
     expect(checked.reveal!.result.earned).toBe(0.5); // dung 3/4 y
+  });
+
+  it("nhập câu trả lời ngắn: lưu dạng numeric + đơn vị, không lộ đáp số, chấm theo sai số khi kiểm tra", async () => {
+    const t = await testCtx();
+    const ch = t.chapters[7]!.id;
+    const prev = await previewTopicImport(t.ctx, SHORT_FIXTURE, ch);
+    expect(prev.topics[0]!.questions.map((q) => [q.type, q.answer])).toEqual([["numeric", "5678 J/(kg.K)"], ["numeric", "940500 J"], ["mcq", "B"]]);
+    expect(await commitTopicImport(t.ctx, SHORT_FIXTURE, { chapterId: ch })).toMatchObject({ inserted: 3 });
+    const ov = await chapterOverview(t.ctx, t.studentId, ch);
+    const v = await startPractice(t.ctx, t.studentId, { topicId: ov.topics[0]!.id });
+    const n = v.items[0]!;
+    expect(n.content).toMatchObject({ type: "numeric", unit: "J/(kg.K)" });
+    expect(JSON.stringify(v)).not.toMatch(/5678|940500|tolerance/);
+    await saveAnswer(t.ctx, t.studentId, v.id, n.questionId, { type: "numeric", value: "5678,3" });
+    expect((await checkPracticeItem(t.ctx, t.studentId, v.id, n.questionId)).reveal!.result.status).toBe("correct");
+    const n2 = v.items[1]!;
+    await saveAnswer(t.ctx, t.studentId, v.id, n2.questionId, { type: "numeric", value: "940600" });
+    expect((await checkPracticeItem(t.ctx, t.studentId, v.id, n2.questionId)).reveal!.result.status).not.toBe("correct");
   });
 
   it("xem trước không ghi DB; nhập tạo chuyên đề + câu có ảnh; nhập lại không trùng", async () => {
