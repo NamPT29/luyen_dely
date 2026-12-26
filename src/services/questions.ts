@@ -138,13 +138,19 @@ export async function deleteQuestions(ctx: Ctx, input: unknown) {
 }
 
 export async function listChapters(ctx: Ctx) {
-  return ctx.db.select().from(schema.chapters).orderBy(schema.chapters.position);
+  return ctx.db.select().from(schema.chapters).orderBy(schema.chapters.grade, schema.chapters.position);
 }
 
-export async function seedChapters(ctx: Ctx, chapters: readonly { slug: string; name: string }[]) {
+export async function seedChapters(ctx: Ctx, chapters: readonly { slug: string; name: string; grade?: number }[]) {
   const existing = await ctx.db.select({ slug: schema.chapters.slug }).from(schema.chapters);
   const have = new Set(existing.map((c) => c.slug));
-  const missing = chapters.map((c, i) => ({ ...c, position: i + 1 })).filter((c) => !have.has(c.slug));
+  const pos = new Map<number, number>();
+  const withPos = chapters.map((c) => {
+    const grade = c.grade ?? 10;
+    pos.set(grade, (pos.get(grade) ?? 0) + 1);
+    return { slug: c.slug, name: c.name, grade, position: pos.get(grade)! };
+  });
+  const missing = withPos.filter((c) => !have.has(c.slug));
   if (missing.length) await ctx.db.insert(schema.chapters).values(missing);
 }
 

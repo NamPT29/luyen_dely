@@ -1,3 +1,4 @@
+import { chapterLabel } from "@/db/chapters";
 import type { Metadata } from "next";
 import { pageAdmin } from "@/lib/pages";
 import { ctx } from "@/lib/server";
@@ -17,7 +18,7 @@ export default async function Page() {
   return (
     <div>
       <PageHeader title="Đề thi" description="Tạo đề theo ma trận (chọn ngẫu nhiên theo chương, mức độ, dạng) hoặc chọn câu thủ công. Học sinh chỉ thấy đề đã công bố." />
-      <ExamAdmin chapters={chapters.map((x) => ({ id: x.id, name: x.name }))} counts={counts.filter((r) => r.active).map(({ chapterId, level, type, n }) => ({ chapterId, level, type, n }))}
+      <ExamAdmin chapters={chapters.map((x) => ({ id: x.id, name: chapterLabel(x) }))} counts={counts.filter((r) => r.active).map(({ chapterId, level, type, n }) => ({ chapterId, level, type, n }))}
         points={scoring.points}
         exams={exams.map((e) => ({ id: e.id, title: e.title, durationMinutes: e.durationMinutes, published: e.published, questionCount: e.questionCount, createdAt: e.createdAt.toISOString() }))} />
     </div>

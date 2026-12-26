@@ -1,3 +1,4 @@
+import { chapterLabel } from "@/db/chapters";
 import { pageAdmin } from "@/lib/pages";
 import { ctx } from "@/lib/server";
 import { getQuestion, listChapters } from "@/services/questions";
@@ -12,7 +13,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   await pageAdmin();
   const c = ctx();
   const q = await getQuestion(c, (await params).id);
-  const chapters = (await listChapters(c)).map((x) => ({ id: x.id, name: x.name }));
+  const chapters = (await listChapters(c)).map((x) => ({ id: x.id, name: chapterLabel(x) }));
   const k = q.answerKey, ct = q.content;
   const init: QuestionFormInit = {
     id: q.id, chapterId: q.chapterId, level: q.level, type: q.type, statement: ct.statement,

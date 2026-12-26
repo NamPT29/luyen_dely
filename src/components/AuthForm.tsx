@@ -18,7 +18,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     <div className="card mx-auto grid max-w-4xl overflow-hidden md:grid-cols-2">
       <div className="hidden flex-col justify-between bg-gradient-to-br from-brand-600 to-brand-900 p-10 text-white md:flex">
         <div>
-          <div className="flex items-center gap-2 text-lg font-bold"><Atom className="size-6" /> Luyện đề Lý 10</div>
+          <div className="flex items-center gap-2 text-lg font-bold"><Atom className="size-6" /> Luyện Lý</div>
           <p className="mt-6 text-2xl leading-snug font-semibold">Luyện đúng dạng đề, hiểu chắc từng câu.</p>
         </div>
         <ul className="mt-10 space-y-4 text-sm text-brand-100">

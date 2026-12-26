@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { chapterLabel } from "@/db/chapters";
 import Link from "next/link";
 import { ChevronRight, FileQuestion, Plus, Search, Upload } from "lucide-react";
 import { pageAdmin } from "@/lib/pages";
@@ -39,13 +40,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     adminTree(c),
   ]);
   const topicName = new Map(topics.map((t) => [t.id, (t.kind === "qualitative" ? "Định tính · " : "Định lượng · ") + t.title.replace(/^(Dạng [\d.]+)\..*$/, "$1")]));
-  const name = new Map(chapters.map((x) => [x.id, x.name.replace(/^Chương\s+(\d+)\.\s*/, "C$1. ")]));
+  const name = new Map(chapters.map((x) => [x.id, `Lý ${x.grade} · ` + x.name.replace(/^Chương\s+(\d+)\.\s*/, "C$1. ")]));
   const sum = (pred: (r: (typeof counts)[number]) => boolean) => counts.filter(pred).reduce((s, r) => s + r.n, 0);
   const hasMore = qs.length > PAGE;
   const href = (page: number) => `/admin?${new URLSearchParams({ ...Object.fromEntries(Object.entries(f).filter(([k, v]) => k !== "page" && v)), page: String(page) } as Record<string, string>)}`;
   const curChapter = chapters.find((x) => x.id === f.chapter);
   const curTopic = topics.find((t) => t.id === f.topic);
-  const crumbs = [curChapter?.name, f.kind ? kindLabel(f.kind) : null, curTopic?.title].filter(Boolean) as string[];
+  const crumbs = [curChapter ? chapterLabel(curChapter) : null, f.kind ? kindLabel(f.kind) : null, curTopic?.title].filter(Boolean) as string[];
   const keep = { chapter: f.chapter, kind: f.kind, topic: f.topic };
 
   return (
@@ -104,7 +105,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <QuestionTable
           key={JSON.stringify(f)}
           total={total}
-          chapters={chapters.map((x) => ({ id: x.id, name: x.name }))}
+          chapters={chapters.map((x) => ({ id: x.id, name: chapterLabel(x) }))}
           filter={filter}
           rows={qs.slice(0, PAGE).map((q) => ({
             id: q.id, active: q.active, type: q.type, level: q.level,

@@ -17,6 +17,8 @@ export const chapters = pgTable("chapters", {
   id: uuid("id").primaryKey().defaultRandom(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
+  /** Lop 10 / 11 / 12; position la thu tu chuong trong lop. */
+  grade: smallint("grade").notNull().default(10),
   position: integer("position").notNull(),
 });
 

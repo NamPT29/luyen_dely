@@ -1,3 +1,4 @@
+import { chapterLabel } from "@/db/chapters";
 import type { Metadata } from "next";
 import { pageAdmin } from "@/lib/pages";
 import { ctx } from "@/lib/server";
@@ -16,7 +17,7 @@ export default async function Page() {
     <div>
       <PageHeader title="Nhập tài liệu chuyên đề từ Word" description="Mỗi tiêu đề “Dạng …” thành một chuyên đề; ảnh đề + dòng “Câu N. Lời giải (đáp án…: X)” thành một câu, giữ đúng thứ tự trong tài liệu." />
       <ImportTabs active="word" />
-      <WordImportForm chapters={chapters.map((c) => ({ id: c.id, name: c.name }))} />
+      <WordImportForm chapters={chapters.map((c) => ({ id: c.id, name: chapterLabel(c) }))} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ArrowRight, BookMarked, BookOpen, CheckCircle2, Clock, FileText, Play, RotateCcw, Target, Trophy } from "lucide-react";
 import type { StudentDashboard } from "@/services/dashboard";
 import { Badge, LEVEL_LABEL, Progress, StatCard, fmt } from "./ui";
+import { GRADES } from "@/db/chapters";
 
 function splitChapter(name: string) {
   const m = name.match(/^(Chương\s+\d+)\.?\s*(.*)$/);
@@ -30,6 +31,10 @@ export function Dashboard({ name, data }: { name: string; data: StudentDashboard
   const [count, setCount] = useState(10);
   const [levels, setLevels] = useState<number[]>([]);
   const s = data.stats;
+  // Lop 10 / 11 / 12: mac dinh lop dau tien da co cau hoi
+  const gradeTotal = (g: number) => data.chapters.filter((c) => c.grade === g).reduce((n, c) => n + c.total, 0);
+  const [grade, setGrade] = useState<number>(GRADES.find((g) => gradeTotal(g) > 0) ?? 10);
+  const shown = data.chapters.filter((c) => c.grade === grade);
 
   return (
     <div className="space-y-10">
@@ -107,6 +112,14 @@ export function Dashboard({ name, data }: { name: string; data: StudentDashboard
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Luyện theo chương</h2>
             <p className="text-sm text-slate-500">Trả lời xong bấm “Kiểm tra” để xem đáp án và lời giải ngay.</p>
+            <div className="mt-3 inline-flex rounded-lg bg-slate-100 p-1" role="tablist" aria-label="Chọn lớp">
+              {GRADES.map((g) => (
+                <button key={g} role="tab" aria-selected={grade === g} onClick={() => setGrade(g)}
+                  className={`rounded-md px-4 py-1.5 text-sm font-semibold transition ${grade === g ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+                  Lớp {g}{gradeTotal(g) ? <span className="ml-1.5 text-xs font-normal text-slate-400">{gradeTotal(g)}</span> : null}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-slate-500">Mức độ:</span>
@@ -125,7 +138,7 @@ export function Dashboard({ name, data }: { name: string; data: StudentDashboard
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {data.chapters.map((c) => {
+          {shown.map((c) => {
             const { label, title } = splitChapter(c.name);
             const pct = c.total ? (c.done / c.total) * 100 : 0;
             const key = `ch-${c.id}`;

@@ -18,7 +18,7 @@ export async function studentDashboard(ctx: Ctx, userId: string) {
   }
 
   const [chapters, perChapter, graded, attempts, exams] = await Promise.all([
-    ctx.db.select().from(schema.chapters).orderBy(schema.chapters.position),
+    ctx.db.select().from(schema.chapters).orderBy(schema.chapters.grade, schema.chapters.position),
     ctx.db.select({ chapterId: Q.chapterId, n: count() }).from(Q).where(eq(Q.active, true)).groupBy(Q.chapterId),
     latestGraded(ctx, userId),
     ctx.db.select({
@@ -63,7 +63,7 @@ export async function studentDashboard(ctx: Ctx, userId: string) {
     chapters: chapters.map((c) => {
       const mine = graded.filter((g) => chapterOf.get(g.questionId) === c.id);
       return {
-        id: c.id, name: c.name, position: c.position,
+        id: c.id, name: c.name, grade: c.grade, position: c.position,
         topics: topicCounts.find((t) => t.chapterId === c.id)?.n ?? 0,
         total: activeCount.get(c.id) ?? 0,
         done: mine.length,

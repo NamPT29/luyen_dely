@@ -10,7 +10,7 @@ import { NavLinks } from "@/components/NavLinks";
 
 const font = Be_Vietnam_Pro({ subsets: ["vietnamese", "latin"], weight: ["400", "500", "600", "700"], display: "swap", variable: "--font-be-vietnam" });
 
-export const metadata: Metadata = { title: { default: "Luyện đề Vật lý 10", template: "%s · Luyện đề Vật lý 10" } };
+export const metadata: Metadata = { title: { default: "Luyện Lý – Luyện đề Vật lí 10, 11, 12", template: "%s · Luyện Lý" } };
 
 const STUDENT_LINKS = [
   { href: "/", label: "Tổng quan" },
@@ -34,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4">
             <Link href="/" className="flex h-16 shrink-0 items-center gap-2 font-bold text-slate-900">
               <span className="grid size-8 place-items-center rounded-lg bg-brand-600 text-white"><Atom className="size-5" /></span>
-              <span>Luyện đề <span className="text-brand-600">Lý 10</span></span>
+              <span>Luyện <span className="text-brand-600">Lý</span></span>
             </Link>
             {user && (
               <nav className="order-last -mx-1 flex w-full min-w-0 items-center gap-1 overflow-x-auto px-1 pb-2 md:order-none md:w-auto md:flex-1 md:pb-0" aria-label="Điều hướng chính">

@@ -80,3 +80,15 @@ describe("lưu gọn bài làm", () => {
     expect(items.rows.map((r) => r.version)).toEqual([-1, -1, 2]);
   });
 });
+
+describe("lớp 10, 11, 12", () => {
+  it("chương có lớp, sắp theo lớp rồi thứ tự; tên chương không trùng giữa các lớp", async () => {
+    const { listChapters } = await import("@/services/questions");
+    const t = await testCtx();
+    const chs = await listChapters(t.ctx);
+    expect([...new Set(chs.map((c) => c.grade))]).toEqual([10, 11, 12]);
+    expect(chs.filter((c) => c.grade === 11).map((c) => c.position)).toEqual([1, 2, 3, 4]);
+    expect(new Set(chs.map((c) => c.name)).size).toBe(chs.length); // nhap Excel theo ten chuong khong bi nham lop
+    expect(chs[1]!.name).toBe("Chương 2. Động học"); // thu tu lop 10 giu nguyen
+  });
+});

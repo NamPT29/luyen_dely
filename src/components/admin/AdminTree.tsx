@@ -29,10 +29,18 @@ export function AdminTree({ tree, sel }: { tree: Tree; sel: TreeSel }) {
   return (
     <nav className="card p-2" aria-label="Cây câu hỏi">
       <Item href="/admin" active={!sel.chapter && !sel.topic && !sel.kind} label="Tất cả câu hỏi" count={total} depth={0} icon={<Layers className="size-4 shrink-0 text-slate-400" />} />
-      {tree.map((ch) => {
+      {tree.map((ch, i) => {
         const chOpen = sel.chapter === ch.id;
+        const head = i === 0 || tree[i - 1]!.grade !== ch.grade;
         return (
-          <details key={ch.id} open={chOpen} className="group/ch">
+          <div key={ch.id}>
+          {head && (
+            <p className="mt-3 mb-1 flex items-center justify-between px-2 text-xs font-semibold tracking-wide text-slate-400 uppercase">
+              <span>Vật lí {ch.grade}</span>
+              <span className="tabular-nums">{tree.filter((x) => x.grade === ch.grade).reduce((s, x) => s + x.total, 0)}</span>
+            </p>
+          )}
+          <details open={chOpen} className="group/ch">
             <summary className={`flex cursor-pointer list-none items-center gap-1 rounded-md py-1.5 pr-2 pl-1 text-sm hover:bg-slate-50 ${chOpen && !sel.kind ? "bg-brand-50 font-semibold text-brand-700" : "font-medium text-slate-800"}`}>
               <ChevronRight className="size-4 shrink-0 text-slate-400 transition group-open/ch:rotate-90" />
               <Link href={qs({ chapter: ch.id })} className="min-w-0 flex-1 truncate" title={ch.name}>{ch.name}</Link>
@@ -58,6 +66,7 @@ export function AdminTree({ tree, sel }: { tree: Tree; sel: TreeSel }) {
               <Item href={qs({ chapter: ch.id, kind: "none" })} active={chOpen && sel.kind === "none"} label="Câu lẻ (không thuộc chuyên đề)" count={ch.loose} depth={2} />
             )}
           </details>
+          </div>
         );
       })}
     </nav>

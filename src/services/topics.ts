@@ -147,7 +147,7 @@ export async function chapterOverview(ctx: Ctx, userId: string, chapterId: strin
   const looseCount = (await ctx.db.select({ n: sql<number>`count(*)::int` }).from(Q)
     .where(and(eq(Q.chapterId, chapterId), eq(Q.active, true))))[0]?.n ?? 0;
   return {
-    chapter: { id: chapter.id, name: chapter.name },
+    chapter: { id: chapter.id, name: chapter.name, grade: chapter.grade },
     totalQuestions: looseCount,
     topics: topics.map((t) => {
       const mine = graded.filter((g) => topicOf.get(g.questionId) === t.id);
@@ -165,7 +165,7 @@ export type ChapterOverview = Awaited<ReturnType<typeof chapterOverview>>;
 
 /** Chuong -> dinh tinh / dinh luong -> chuyen de, kem so cau (ca cau dang an). */
 export async function adminTree(ctx: Ctx) {
-  const chapters = await ctx.db.select().from(schema.chapters).orderBy(asc(schema.chapters.position));
+  const chapters = await ctx.db.select().from(schema.chapters).orderBy(asc(schema.chapters.grade), asc(schema.chapters.position));
   const topics = await ctx.db.select().from(T).orderBy(asc(T.position));
   const counts = await ctx.db.select({ chapterId: Q.chapterId, topicId: Q.topicId, n: sql<number>`count(*)::int` })
     .from(Q).groupBy(Q.chapterId, Q.topicId);
@@ -177,7 +177,7 @@ export async function adminTree(ctx: Ctx) {
         .filter((t) => t.total > 0);
       return { kind, total: ts.reduce((s, t) => s + t.total, 0), topics: ts };
     });
-    return { id: ch.id, name: ch.name, total: n((c) => c.chapterId === ch.id), loose: n((c) => c.chapterId === ch.id && !c.topicId), kinds };
+    return { id: ch.id, name: ch.name, grade: ch.grade, total: n((c) => c.chapterId === ch.id), loose: n((c) => c.chapterId === ch.id && !c.topicId), kinds };
   });
 }
 export type AdminTree = Awaited<ReturnType<typeof adminTree>>;

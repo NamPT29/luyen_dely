@@ -1,4 +1,4 @@
-# Luyện đề Vật lý 10 (MVP)
+# Luyện Lý – luyện đề Vật lí 10, 11, 12
 
 Next.js (App Router, TypeScript) · PostgreSQL · Drizzle · Tailwind v4 · KaTeX.
 

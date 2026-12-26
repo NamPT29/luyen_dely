@@ -57,6 +57,7 @@ export function ChapterTopics({ data }: { data: ChapterOverview }) {
       <Link href="/" className="mb-2 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft className="size-4" />Tổng quan</Link>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
+          <p className="text-xs font-semibold tracking-wide text-brand-600 uppercase">Vật lí {data.chapter.grade}</p>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">{data.chapter.name}</h1>
           <p className="mt-1 text-sm text-slate-500">{data.topics.length} chuyên đề · {total} câu · đã làm {done} câu. Luyện lần lượt từng câu, bấm “Kiểm tra” để xem đáp án và lời giải.</p>
         </div>
