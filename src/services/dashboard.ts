@@ -1,4 +1,5 @@
-import { and, count, eq, inArray, ne } from "drizzle-orm";
+import { and, count, eq, inArray, ne, sql } from "drizzle-orm";
+import { GRADES } from "@/db/chapters";
 import { notExamQuestion } from "./filters";
 import { schema } from "@/db";
 import type { Ctx } from "./context";
@@ -26,11 +27,11 @@ export async function studentDashboard(ctx: Ctx, userId: string) {
       id: A.id, mode: A.mode, status: A.status, examId: A.examId, startedAt: A.startedAt, deadlineAt: A.deadlineAt,
       score: A.score, maxScore: A.maxScore, chapterId: A.chapterId, topicId: A.topicId,
     }).from(A).where(eq(A.userId, userId)),
-    ctx.db.select({ id: schema.exams.id, title: schema.exams.title, durationMinutes: schema.exams.durationMinutes, createdAt: schema.exams.createdAt })
+    ctx.db.select({ id: schema.exams.id, title: schema.exams.title, durationMinutes: schema.exams.durationMinutes, createdAt: schema.exams.createdAt, grade: schema.exams.grade, term: schema.exams.term })
       .from(schema.exams).where(eq(schema.exams.published, true)),
   ]);
 
-  const qChapter = graded.length === 0 ? [] : await ctx.db.select({ id: Q.id, chapterId: Q.chapterId }).from(Q).where(inArray(Q.id, graded.map((g) => g.questionId)));
+  const qChapter = graded.length === 0 ? [] : await ctx.db.select({ id: Q.id, chapterId: Q.chapterId }).from(Q).where(and(inArray(Q.id, graded.map((g) => g.questionId)), notExamQuestion));
   const chapterOf = new Map(qChapter.map((q) => [q.id, q.chapterId]));
   const examQ = exams.length === 0 ? [] : await ctx.db.select({ examId: schema.examQuestions.examId, n: count() })
     .from(schema.examQuestions).where(inArray(schema.examQuestions.examId, exams.map((e) => e.id))).groupBy(schema.examQuestions.examId);
@@ -75,7 +76,9 @@ export async function studentDashboard(ctx: Ctx, userId: string) {
       const mine = attempts.filter((a) => a.examId === e.id);
       const best = mine.map((a) => to10(a.score, a.maxScore)).filter((x): x is number => x != null);
       return {
-        id: e.id, title: e.title, durationMinutes: e.durationMinutes, questionCount: examCount.get(e.id) ?? 0,
+        id: e.id, title: e.title, durationMinutes: e.durationMinutes, questionCount: examCount.get(e.id) ?? 0, grade: e.grade, term: e.term,
+        lastSubmittedId: mine.filter((a) => a.status === "submitted").sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0]?.id ?? null,
+        last10: (() => { const l = mine.filter((a) => a.status === "submitted").sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0]; return l ? to10(l.score, l.maxScore) : null; })(),
         attempts: mine.filter((a) => a.status === "submitted").length,
         best10: best.length ? Math.max(...best) : null,
         inProgressId: mine.find((a) => a.status === "in_progress")?.id ?? null,
@@ -85,3 +88,25 @@ export async function studentDashboard(ctx: Ctx, userId: string) {
 }
 
 export type StudentDashboard = Awaited<ReturnType<typeof studentDashboard>>;
+
+/** So chuong co cau, so chuyen de, so de da cong bo cua tung lop (cho thanh chon lop). */
+export async function gradeCounts(ctx: Ctx) {
+  const [qs, topics, exams] = await Promise.all([
+    ctx.db.select({ grade: schema.chapters.grade, chapterId: Q.chapterId, n: count() }).from(Q)
+      .innerJoin(schema.chapters, eq(schema.chapters.id, Q.chapterId))
+      .where(and(eq(Q.active, true), notExamQuestion)).groupBy(schema.chapters.grade, Q.chapterId),
+    ctx.db.select({ grade: schema.chapters.grade, n: count() }).from(schema.topics)
+      .innerJoin(schema.chapters, eq(schema.chapters.id, schema.topics.chapterId))
+      .where(and(ne(schema.topics.kind, "exam"), sql`exists (select 1 from questions q where q.topic_id = ${schema.topics.id} and q.active)`))
+      .groupBy(schema.chapters.grade),
+    ctx.db.select({ grade: schema.exams.grade, n: count() }).from(schema.exams).where(eq(schema.exams.published, true)).groupBy(schema.exams.grade),
+  ]);
+  return GRADES.map((grade) => ({
+    grade,
+    chapters: qs.filter((r) => r.grade === grade).length,
+    questions: qs.filter((r) => r.grade === grade).reduce((s, r) => s + r.n, 0),
+    topics: topics.find((r) => r.grade === grade)?.n ?? 0,
+    exams: exams.find((r) => r.grade === grade)?.n ?? 0,
+  }));
+}
+export type GradeCounts = Awaited<ReturnType<typeof gradeCounts>>;

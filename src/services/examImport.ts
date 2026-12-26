@@ -3,6 +3,7 @@ import { z } from "zod";
 import { schema } from "@/db";
 import { badRequest } from "@/lib/http";
 import { parseExamDocx, type ExamParseResult, type ParsedExamQuestion } from "@/lib/import/exam";
+import { detectTerm } from "@/lib/terms";
 import type { Ctx } from "./context";
 import { upsertImages } from "./images";
 
@@ -127,6 +128,7 @@ export async function commitExamImport(ctx: Ctx, buf: Buffer, input: unknown, cr
       }
       const [exam] = await tx.insert(schema.exams).values({
         title: fullTitle(chapter.grade, e.title), durationMinutes: opts.durationMinutes, published: opts.published, createdBy,
+        grade: chapter.grade, term: detectTerm(e.title),
       }).returning({ id: schema.exams.id });
       await tx.insert(schema.examQuestions).values(ids.map((questionId, position) => ({ examId: exam!.id, questionId, position })));
     }

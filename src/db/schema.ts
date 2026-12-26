@@ -76,6 +76,9 @@ export const exams = pgTable("exams", {
   id: uuid("id").primaryKey().defaultRandom(),
   title: text("title").notNull(),
   durationMinutes: integer("duration_minutes").notNull(),
+  /** Lop (10/11/12) va ki thi, de xep vao muc Luyen de. null = chua phan loai. */
+  grade: smallint("grade"),
+  term: text("term", { enum: ["ghk1", "hk1", "ghk2", "hk2"] }),
   /** null = dung cau hinh mac dinh trong settings ("scoring"). */
   scoring: jsonb("scoring").$type<Scoring>(),
   published: boolean("published").notNull().default(false),

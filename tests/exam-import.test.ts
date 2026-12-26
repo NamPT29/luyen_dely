@@ -8,6 +8,7 @@ import { withinTolerance } from "@/lib/grading";
 import { saveAnswer, startExam, startPractice, submitAttempt } from "@/services/attempts";
 import { commitExamImport, previewExamImport } from "@/services/examImport";
 import { chapterOverview, adminTree } from "@/services/topics";
+import { gradeCounts, studentDashboard } from "@/services/dashboard";
 import { testCtx } from "./helpers";
 
 const FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/de-thi-mau.docx"));
@@ -63,7 +64,7 @@ describe("nhập đề thi", () => {
     expect(await commitExamImport(t.ctx, FIXTURE, { chapterId: ch.id })).toMatchObject({ examsCreated: 0, examsSkipped: 2, questionsInserted: 0 });
 
     const exams = await t.ctx.db.select().from(schema.exams);
-    expect(exams.map((e) => [e.title, e.durationMinutes, e.published])).toContainEqual(["Vật lí 11 – Đề giữa học kì 1 – Số 01", 50, true]);
+    expect(exams.map((e) => [e.title, e.durationMinutes, e.published, e.grade, e.term])).toContainEqual(["Vật lí 11 – Đề giữa học kì 1 – Số 01", 50, true, 11, "ghk1"]);
 
     // nhom "De thi" chi hien trong cay quan tri, khong hien o trang chuong / luyen ngau nhien
     const tree = (await adminTree(t.ctx)).find((c) => c.id === ch.id)!;
@@ -72,6 +73,29 @@ describe("nhập đề thi", () => {
     expect(ov.topics).toEqual([]);
     expect(ov.totalQuestions).toBe(0);
     await expect(startPractice(t.ctx, t.studentId, { chapterId: ch.id, count: 10 })).rejects.toThrow("Không có câu hỏi phù hợp");
+  });
+
+  it("trang học sinh: đề có lớp + kì; câu trong đề không tính vào chuyên đề / tiến độ chương", async () => {
+    const t = await testCtx();
+    const ch = t.chapters[7]!;
+    const before = (await gradeCounts(t.ctx)).find((g) => g.grade === 11)!;
+    await commitExamImport(t.ctx, FIXTURE, { chapterId: ch.id });
+    const after = (await gradeCounts(t.ctx)).find((g) => g.grade === 11)!;
+    expect(after).toMatchObject({ questions: before.questions, topics: before.topics, exams: before.exams + 2 });
+
+    const d = await studentDashboard(t.ctx, t.studentId);
+    const mine = d.exams.filter((e) => e.title.includes("Đề giữa học kì 1"));
+    expect(mine.map((e) => [e.grade, e.term, e.questionCount, e.attempts, e.inProgressId, e.lastSubmittedId])).toEqual([
+      [11, "ghk1", 5, 0, null, null], [11, "ghk1", 5, 0, null, null],
+    ]);
+    expect(d.chapters.find((c) => c.id === ch.id)).toMatchObject({ total: 0, topics: 0 });
+
+    // lam xong de -> co diem gan nhat, nhung tien do chuong van khong tinh cau trong de
+    const a = await startExam(t.ctx, t.studentId, mine[0]!.id);
+    await submitAttempt(t.ctx, t.studentId, a.id);
+    const d2 = await studentDashboard(t.ctx, t.studentId);
+    expect(d2.exams.find((e) => e.id === mine[0]!.id)).toMatchObject({ attempts: 1, lastSubmittedId: a.id, last10: 0, best10: 0 });
+    expect(d2.chapters.find((c) => c.id === ch.id)).toMatchObject({ done: 0 });
   });
 
   it("làm đề: không lộ đáp án trước khi nộp; chấm Đ/S lũy tiến và trả lời ngắn theo sai số", async () => {

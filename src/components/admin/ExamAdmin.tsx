@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Clock, FileText, Globe, Lock, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { MathText } from "../Math";
 import { Badge, LEVEL_LABEL, TYPE_LABEL, TYPE_TONE, fmt } from "../ui";
+import { TERMS } from "@/lib/terms";
+import { GRADES } from "@/db/chapters";
 
 type QType = keyof typeof TYPE_LABEL;
 type Cell = { chapterId: string; level: string; type: string; count: number };
@@ -18,7 +20,7 @@ const TN2025: Cell[] = [
 
 export function ExamAdmin({ chapters, exams, counts, points }: {
   chapters: { id: string; name: string }[];
-  exams: { id: string; title: string; durationMinutes: number; published: boolean; questionCount: number; createdAt: string }[];
+  exams: { id: string; title: string; durationMinutes: number; published: boolean; questionCount: number; createdAt: string; grade: number | null; term: string | null }[];
   counts: CountRow[];
   points: Record<QType, number>;
 }) {
@@ -26,6 +28,8 @@ export function ExamAdmin({ chapters, exams, counts, points }: {
   const [tab, setTab] = useState<"matrix" | "manual">("matrix");
   const [title, setTitle] = useState("");
   const [minutes, setMinutes] = useState(50);
+  const [grade, setGrade] = useState("");
+  const [term, setTerm] = useState("");
   const [cells, setCells] = useState<Cell[]>(TN2025);
   const [picked, setPicked] = useState<QRow[]>([]);
   const [err, setErr] = useState("");
@@ -42,9 +46,10 @@ export function ExamAdmin({ chapters, exams, counts, points }: {
 
   const create = async () => {
     setErr(""); setOk(""); setBusy(true);
+    const meta = { title, durationMinutes: minutes, grade: grade ? Number(grade) : null, term: term || null };
     const body = tab === "matrix"
-      ? { title, durationMinutes: minutes, matrix: cells.map((c) => ({ count: c.count, ...(c.chapterId ? { chapterId: c.chapterId } : {}), ...(c.level ? { level: Number(c.level) } : {}), ...(c.type ? { type: c.type } : {}) })) }
-      : { title, durationMinutes: minutes, questionIds: picked.map((q) => q.id) };
+      ? { ...meta, matrix: cells.map((c) => ({ count: c.count, ...(c.chapterId ? { chapterId: c.chapterId } : {}), ...(c.level ? { level: Number(c.level) } : {}), ...(c.type ? { type: c.type } : {}) })) }
+      : { ...meta, questionIds: picked.map((q) => q.id) };
     const r = await fetch("/api/admin/exams", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
@@ -52,18 +57,23 @@ export function ExamAdmin({ chapters, exams, counts, points }: {
     else setErr(j.issues?.map((i: { path: string; message: string }) => `${i.path}: ${i.message}`).join("; ") ?? j.error ?? "Có lỗi xảy ra");
   };
 
-  const togglePublish = async (id: string, published: boolean) => {
-    await fetch(`/api/admin/exams/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ published }) });
+  const patch = async (id: string, body: object) => {
+    await fetch(`/api/admin/exams/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     router.refresh();
   };
+  const togglePublish = (id: string, published: boolean) => patch(id, { published });
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <section className="card p-5">
         <h2 className="mb-4 font-semibold text-slate-900">Tạo đề mới</h2>
-        <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
+        <div className="grid gap-3 sm:grid-cols-[1fr_140px] lg:grid-cols-[1fr_120px_130px_170px]">
           <div><label className="label" htmlFor="title">Tên đề</label><input id="title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Đề thi thử số 1 – Học kì I" /></div>
           <div><label className="label" htmlFor="minutes">Thời gian (phút)</label><input id="minutes" className="input" type="number" min={1} max={600} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} /></div>
+          <div><label className="label" htmlFor="grade">Lớp</label>
+            <select id="grade" className="input" value={grade} onChange={(e) => setGrade(e.target.value)}><option value="">Chưa chọn</option>{GRADES.map((g) => <option key={g} value={g}>Lớp {g}</option>)}</select></div>
+          <div><label className="label" htmlFor="term">Kì thi (mục Luyện đề)</label>
+            <select id="term" className="input" value={term} onChange={(e) => setTerm(e.target.value)}><option value="">Đề khác</option>{TERMS.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></div>
         </div>
 
         <div className="mt-5 mb-4 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-sm sm:w-80">
@@ -129,6 +139,14 @@ export function ExamAdmin({ chapters, exams, counts, points }: {
                 <span className="flex items-center gap-1"><Clock className="size-3.5" />{e.durationMinutes} phút</span>
                 <span>{new Date(e.createdAt).toLocaleDateString("vi-VN")}</span>
               </p>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <select aria-label="Lớp" className="input py-1 text-xs" value={e.grade ?? ""} onChange={(ev) => patch(e.id, { grade: ev.target.value ? Number(ev.target.value) : null })}>
+                  <option value="">Chưa chọn lớp</option>{GRADES.map((g) => <option key={g} value={g}>Lớp {g}</option>)}
+                </select>
+                <select aria-label="Kì thi" className="input py-1 text-xs" value={e.term ?? ""} onChange={(ev) => patch(e.id, { term: ev.target.value || null })}>
+                  <option value="">Đề khác</option>{TERMS.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                </select>
+              </div>
               <button className={`${e.published ? "btn-secondary" : "btn"} btn-sm mt-3 w-full`} onClick={() => togglePublish(e.id, !e.published)}>{e.published ? "Gỡ công bố" : "Công bố cho học sinh"}</button>
             </div>
           ))}

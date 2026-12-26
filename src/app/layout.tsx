@@ -7,23 +7,19 @@ import { Atom } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
 import { LogoutButton } from "@/components/LogoutButton";
 import { NavLinks } from "@/components/NavLinks";
+import { StudentBottomNav, StudentTopNav } from "@/components/student/StudentNav";
 
 const font = Be_Vietnam_Pro({ subsets: ["vietnamese", "latin"], weight: ["400", "500", "600", "700"], display: "swap", variable: "--font-be-vietnam" });
 
 export const metadata: Metadata = { title: { default: "Luyện Lý – Luyện đề Vật lí 10, 11, 12", template: "%s · Luyện Lý" } };
 
-const STUDENT_LINKS = [
-  { href: "/", label: "Tổng quan" },
-  { href: "/history", label: "Lịch sử" },
-  { href: "/wrong", label: "Sổ câu sai" },
-];
 const ADMIN_LINKS = [
   { href: "/admin", label: "Câu hỏi" },
   { href: "/admin/import", label: "Nhập câu hỏi" },
   { href: "/admin/exams", label: "Đề thi" },
 ];
 
-const ALL_HREFS = [...STUDENT_LINKS, ...ADMIN_LINKS].map((l) => l.href);
+const ADMIN_HREFS = ADMIN_LINKS.map((l) => l.href);
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser().catch(() => null);
@@ -37,13 +33,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <span>Luyện <span className="text-brand-600">Lý</span></span>
             </Link>
             {user && (
-              <nav className="order-last -mx-1 flex w-full min-w-0 items-center gap-1 overflow-x-auto px-1 pb-2 md:order-none md:w-auto md:flex-1 md:pb-0" aria-label="Điều hướng chính">
-                <NavLinks links={STUDENT_LINKS} all={ALL_HREFS} />
+              <nav className={`order-last -mx-1 w-full min-w-0 items-center gap-1 overflow-x-auto px-1 pb-2 md:order-none md:flex md:w-auto md:flex-1 md:pb-0 ${user.role === "admin" ? "flex" : "hidden"}`} aria-label="Điều hướng chính">
+                <span className="hidden shrink-0 items-center gap-0.5 md:flex"><StudentTopNav compact={user.role === "admin"} /></span>
                 {user.role === "admin" && (
                   <>
-                    <span className="mx-2 h-5 w-px shrink-0 bg-slate-200" aria-hidden />
-                    <span className="hidden shrink-0 text-xs font-semibold tracking-wide whitespace-nowrap text-slate-400 uppercase xl:inline">Quản trị</span>
-                    <NavLinks links={ADMIN_LINKS} all={ALL_HREFS} />
+                    <span className="mx-2 hidden h-5 w-px shrink-0 bg-slate-200 md:block" aria-hidden />
+                    <span className="hidden shrink-0 text-xs font-semibold tracking-wide whitespace-nowrap text-slate-400 uppercase 2xl:inline">Quản trị</span>
+                    <NavLinks links={ADMIN_LINKS} all={ADMIN_HREFS} />
                   </>
                 )}
               </nav>
@@ -69,7 +65,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-6 md:py-8">{children}</main>
+        {user && <StudentBottomNav />}
       </body>
     </html>
   );

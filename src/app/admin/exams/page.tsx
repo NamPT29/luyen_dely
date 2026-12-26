@@ -23,7 +23,7 @@ export default async function Page() {
         actions={<Link href="/admin/import/exam" className="btn-secondary"><Upload className="size-4" />Nhập đề từ Word</Link>} />
       <ExamAdmin chapters={chapters.map((x) => ({ id: x.id, name: chapterLabel(x) }))} counts={counts.filter((r) => r.active).map(({ chapterId, level, type, n }) => ({ chapterId, level, type, n }))}
         points={scoring.points}
-        exams={exams.map((e) => ({ id: e.id, title: e.title, durationMinutes: e.durationMinutes, published: e.published, questionCount: e.questionCount, createdAt: e.createdAt.toISOString() }))} />
+        exams={exams.map((e) => ({ id: e.id, title: e.title, durationMinutes: e.durationMinutes, published: e.published, questionCount: e.questionCount, createdAt: e.createdAt.toISOString(), grade: e.grade, term: e.term }))} />
     </div>
   );
 }
