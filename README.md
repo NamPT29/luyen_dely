@@ -74,6 +74,9 @@ Quản trị > Nhập câu hỏi > Tài liệu chuyên đề (Word). File `.docx
   Heading 2 khác (`A. LÝ THUYẾT`, `B. CÂU HỎI ĐỊNH TÍNH`) không tạo chuyên đề; phần lý thuyết bị bỏ qua.
 - Kiểu 1, đề là ảnh chụp: một ảnh (đề + 4 phương án) ngay trên dòng `Câu N. Lời giải (đáp án trong PDF: B)`
   hoặc `Lời giải (đáp án trong PDF: B)` (khi đó số câu đánh theo thứ tự trong chuyên đề).
+- Câu Đúng/Sai: `Lời giải (đáp án: a Đ; b S; c S; d Đ)` dưới ảnh đề → câu đúng/sai 4 ý (chấm lũy tiến).
+  Đề bị tách thành nhiều ảnh PNG liền nhau thì được ghép dọc thành 1 ảnh.
+- Tiêu đề tài liệu kiểu Title `Chương 1 – Bài 2: …` → mọi chuyên đề trong file có tiền tố `Bài 2. … – ` (không trùng giữa các bài).
 - Kiểu 2, đề gõ chữ: `Câu N. <lời dẫn>` (có thể kèm hình), `A. …` đến `D. …` (mỗi dòng một phương án hoặc chung dòng),
   `Đáp án: B`, rồi `Giải: …`.
 - Các đoạn sau đó là lời giải; dòng `Lưu ý: câu này mình tự giải…` / `…chưa chụp được bảng…` được bỏ. Câu tự luận bị bỏ qua.

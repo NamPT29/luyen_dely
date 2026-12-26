@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import mammoth from "mammoth";
+import { PNG } from "pngjs";
 
 /**
  * Doc tai lieu chuyen de dang Word:
@@ -23,7 +24,10 @@ const IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp
 export interface ParsedImage { mime: string; data: Buffer; sha256: string }
 export interface ParsedQuestion {
   number: number;
+  /** trac nghiem: chi so dap an dung (bo qua khi la cau dung/sai) */
   answer: 0 | 1 | 2 | 3;
+  /** cau dung/sai 4 y: dap an tung y a-d; null = trac nghiem */
+  tf: [boolean, boolean, boolean, boolean] | null;
   /** de dang chu (co the rong neu de la anh chup) */
   statement: string;
   options: [string, string, string, string];
@@ -72,6 +76,36 @@ const CHOOSE_RE = /(?:Chọn|→\s*Chọn)\s*(?:đáp án\s*)?([ABCD])\b/gi;
 const NOTE_RE = /^Lưu ý:\s*câu này (?:mình tự giải|chưa chụp)/i;
 const ESSAY_RE = /tự luận|không có đáp án/i;
 const LETTERS = "ABCD";
+// Cau dung/sai: "dap an: a D; b S; c S; d D"
+const TF_RE = /\b([a-d])\s*[).:]?\s*(Đúng|Sai|Đ|S)(?=$|[\s;,.)])/giu;
+function parseTf(s: string): ParsedQuestion["tf"] {
+  const out: (boolean | undefined)[] = [undefined, undefined, undefined, undefined];
+  for (const m of s.matchAll(TF_RE)) out["abcd".indexOf(m[1]!.toLowerCase())] = /^đ/i.test(m[2]!);
+  return out.every((v) => v !== undefined) ? (out as [boolean, boolean, boolean, boolean]) : null;
+}
+
+/** Ghep cac anh PNG theo chieu doc (de dai bi tach thanh 2 anh). null neu co anh khong phai PNG. */
+function stackPng(list: Buffer[]): Buffer | null {
+  try {
+    const pngs = list.map((b) => PNG.sync.read(b));
+    const out = new PNG({ width: Math.max(...pngs.map((p) => p.width)), height: pngs.reduce((n, p) => n + p.height, 0) });
+    out.data.fill(255);
+    let y = 0;
+    for (const p of pngs) { PNG.bitblt(p, out, 0, 0, p.width, p.height, 0, y); y += p.height; }
+    return PNG.sync.write(out);
+  } catch {
+    return null;
+  }
+}
+
+/** Tieu de tai lieu kieu "Chuong 1 – Bai 2: Cac dai luong dieu hoa" -> "Bai 2. Cac dai luong dieu hoa". */
+function lessonOf(docTitle: string): string | null {
+  const m = docTitle.match(/Bài\s*(\d+)\s*[:.–-]\s*(.+)$/i);
+  return m ? `Bài ${m[1]}. ${m[2]!.trim()}` : null;
+}
+/** Bo khoang so cau o cuoi tieu de muc: "Luyen tap (Bai 1–25)" -> "Luyen tap", "Bai tap Cau 1–20" -> "Bai tap". */
+const cleanSection = (t: string) =>
+  t.replace(/\s*\((?:Bài|Câu|Ví dụ)\s*\d+\s*[–-]\s*\d+\)\s*$/i, "").replace(/\s+(?:Câu|Bài)\s*\d+\s*[–-]\s*\d+\s*$/i, "").trim() || t;
 
 /** Tach "A. x  B. y" (mot hoac nhieu phuong an tren cung dong), theo dung thu tu A->D. */
 function splitOptions(text: string, from: number): { idx: number; text: string }[] | null {
@@ -96,6 +130,8 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
   try {
     const res = await mammoth.convertToHtml({ buffer: buf }, {
       externalFileAccess: false,
+      // tieu de tai lieu (kieu "Title" cua Word) -> ten bai, dung lam tien to cho chuyen de
+      styleMap: ["p[style-name='Title'] => p.doc-title:fresh"],
       convertImage: mammoth.images.imgElement(async (image) => {
         imgs.push({ mime: image.contentType, data: await image.readAsBuffer() });
         return { src: `img:${imgs.length - 1}` };
@@ -110,6 +146,8 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
   const warnings: WordWarning[] = [];
   let skippedNotes = 0;
   let h1: string | null = null;
+  let lesson: string | null = null;
+  const withLesson = (t: string) => (lesson ? `${lesson} – ${cleanSection(t)}` : t);
   let title: string | null = null;
   let pendingImages: number[] = [];
   const seq = new Map<string, number>();
@@ -119,7 +157,7 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     return v;
   };
   type Cur = {
-    topic: string; number: number; answer: number | null; essay: boolean; images: number[]; lines: string[];
+    topic: string; number: number; answer: number | null; tf: ParsedQuestion["tf"]; essay: boolean; images: number[]; lines: string[];
     text: boolean; stem: string[]; options: string[]; phase: "stem" | "options" | "solution";
   };
   let cur: Cur | null = null;
@@ -136,7 +174,7 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     const q: Cur = cur; cur = null;
     const warn = (message: string) => warnings.push({ topic: q.topic, number: q.number, message });
     const explanation = q.lines.join("\n").trim();
-    let answer = q.answer;
+    let answer = q.tf ? 0 : q.answer;
     if (answer == null && !q.essay) {
       const all = [...explanation.matchAll(CHOOSE_RE)];
       if (all.length) answer = LETTERS.indexOf(all[all.length - 1]![1]!.toUpperCase());
@@ -147,8 +185,13 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     const options = [0, 1, 2, 3].map((i) => q.options[i]?.trim() ?? "") as ParsedQuestion["options"];
     let image: ParsedImage | null = null;
     if (q.images.length) {
-      if (q.images.length > 1) warn(`Có ${q.images.length} ảnh, chỉ dùng ảnh cuối`);
-      const img = imgs[q.images[q.images.length - 1]!]!;
+      let img = imgs[q.images[q.images.length - 1]!]!;
+      if (q.images.length > 1) {
+        // de dai bi tach thanh nhieu anh lien nhau: ghep lai thanh 1 anh
+        const stacked = stackPng(q.images.map((i) => imgs[i]!.data));
+        if (stacked) { img = { mime: "image/png", data: stacked }; warn(`Ghép ${q.images.length} ảnh liền nhau thành 1 – nên xem lại ảnh có bị lẹm sang câu khác không`); }
+        else warn(`Có ${q.images.length} ảnh không ghép được (không phải PNG), chỉ dùng ảnh cuối`);
+      }
       if (!IMAGE_MIMES.has(img.mime)) {
         if (!q.text) return warn(`Ảnh định dạng ${img.mime} chưa hỗ trợ (cần PNG/JPEG) – bỏ qua`);
         warn(`Ảnh định dạng ${img.mime} chưa hỗ trợ – nhập câu không kèm hình`);
@@ -164,7 +207,7 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     const tp = topicFor(q.topic);
     if (tp.questions.some((x) => x.number === q.number)) warn(`Trùng số câu ${q.number} trong cùng chuyên đề`);
     tp.questions.push({
-      number: q.number, answer: answer as ParsedQuestion["answer"], explanation, statement, options, image,
+      number: q.number, answer: answer as ParsedQuestion["answer"], tf: q.tf, explanation, statement, options, image,
       key: q.text ? textKey(statement, options) : imageKey(image!.sha256),
     });
   };
@@ -175,13 +218,14 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     const inner = m[2]!;
     const imageIds = [...inner.matchAll(/<img[^>]*src="img:(\d+)"/g)].map((x) => Number(x[1]));
     const text = textOf(inner);
+    if (m[0].startsWith('<p class="doc-title"')) { lesson = lessonOf(text) ?? lesson; continue; }
 
     if (tag === "h1" || tag === "h2" || tag === "h3") {
       flush(); pendingImages = [];
-      if (tag === "h1") { h1 = text; title = text; }
+      if (tag === "h1") { h1 = text; title = withLesson(text); }
       // "6.1. Vat tha roi" -> chuyen de con; cac tieu de muc khac ("A. LY THUYET", "B. CAU HOI...") giu chuyen de hien tai
-      else if (h1 && /^\d+(\.\d+)+\.?\s/.test(text)) title = `Dạng ${text}`;
-      else if (h1) title = h1;
+      else if (h1 && /^\d+(\.\d+)+\.?\s/.test(text)) title = withLesson(`Dạng ${text}`);
+      else if (h1) title = withLesson(h1);
       continue;
     }
     if (imageIds.length) {
@@ -198,12 +242,13 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     if (head || sol) {
       flush();
       const paren: string = (head ? head[2] : sol![1]) ?? "";
-      const am = paren.match(ANSWER_RE);
+      const tf = parseTf(paren.replace(/^[^:]*:/, ""));
+      const am = tf ? null : paren.match(ANSWER_RE);
       const topic = title ?? "Chưa phân dạng";
       if (!title) orphans++;
       cur = {
         topic, number: nextNumber(topic, head ? Number(head[1]) : undefined),
-        answer: am ? LETTERS.indexOf(am[1]!.toUpperCase()) : null,
+        answer: am ? LETTERS.indexOf(am[1]!.toUpperCase()) : null, tf,
         essay: ESSAY_RE.test(paren), images: pendingImages, lines: [],
         text: false, stem: [], options: [], phase: "solution",
       };
@@ -216,7 +261,7 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
       const topic = title ?? "Chưa phân dạng";
       if (!title) orphans++;
       cur = {
-        topic, number: nextNumber(topic, Number(tq[1])), answer: null, essay: false,
+        topic, number: nextNumber(topic, Number(tq[1])), answer: null, tf: null, essay: false,
         images: pendingImages, lines: [], text: true, stem: tq[2]!.trim() ? [tq[2]!.trim()] : [], options: [], phase: "stem",
       };
       pendingImages = [];

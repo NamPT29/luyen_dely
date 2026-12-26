@@ -11,6 +11,8 @@ const FORMAT = [
   ["Kiểu 1 – đề là ảnh chụp", "Ảnh đề (lời dẫn + 4 phương án), ngay dưới là dòng “Câu N. Lời giải (đáp án…: B)” hoặc “Lời giải (đáp án…: B)”, rồi lời giải"],
   ["Kiểu 2 – đề gõ chữ", "“Câu N. lời dẫn” (có thể kèm hình), “A. …” đến “D. …”, dòng “Đáp án: B”, rồi “Giải: …”"],
   ["Heading 2 khác", "“A. LÝ THUYẾT”, “B. CÂU HỎI…” không tạo chuyên đề mới; phần lý thuyết bỏ qua"],
+  ["Câu Đúng/Sai", "“Lời giải (đáp án: a Đ; b S; c S; d Đ)” → câu đúng/sai 4 ý, chấm lũy tiến"],
+  ["Tiêu đề tài liệu", "Kiểu Title “Chương 1 – Bài 2: …” → thêm “Bài 2. …” vào trước tên chuyên đề, không trùng giữa các bài"],
   ["Thiếu đáp án", "Lấy “Chọn B” cuối lời giải; dòng “Lưu ý: câu này mình tự giải…” được bỏ"],
   ["Câu tự luận", "Bỏ qua (chưa hỗ trợ chấm tự luận)"],
 ];
@@ -112,7 +114,7 @@ export function WordImportForm({ chapters }: { chapters: { id: string; name: str
                     {t.questions.map((q) => (
                       <li key={q.number} className={`grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] ${q.duplicate ? "opacity-50" : ""}`}>
                         <div>
-                          <p className="mb-2 flex items-center gap-2 text-sm font-semibold">Câu {q.number} <Badge tone="green">Đáp án {q.answer}</Badge>{q.duplicate && <Badge>Đã có</Badge>}</p>
+                          <p className="mb-2 flex items-center gap-2 text-sm font-semibold">Câu {q.number} {q.type === "tf" && <Badge tone="violet">Đúng/Sai</Badge>}<Badge tone="green">Đáp án {q.answer}</Badge>{q.duplicate && <Badge>Đã có</Badge>}</p>
                           {q.statement && <p className="text-sm whitespace-pre-line text-slate-800">{q.statement}</p>}
                           {q.image && (
                             // eslint-disable-next-line @next/next/no-img-element

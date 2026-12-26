@@ -44,7 +44,7 @@ async function existingKeys(ctx: Ctx, parsed: WordParseResult) {
 
 export interface TopicImportPreview {
   topics: { title: string; existing: boolean; questions: {
-    number: number; answer: string; statement: string; options: string[];
+    number: number; answer: string; type: "mcq" | "tf"; statement: string; options: string[];
     /** data URL de admin soat, null neu de khong co hinh */
     image: string | null;
     explanation: string; duplicate: boolean;
@@ -66,7 +66,9 @@ export async function previewTopicImport(ctx: Ctx, buf: Buffer, chapterId: strin
   const topics = parsed.topics.map((t) => ({
     title: t.title, existing: have.has(t.title),
     questions: t.questions.map((q) => ({
-      number: q.number, answer: "ABCD"[q.answer]!, statement: q.statement, options: q.options,
+      number: q.number, statement: q.statement, options: q.options,
+      answer: q.tf ? q.tf.map((v) => (v ? "Đ" : "S")).join("") : "ABCD"[q.answer]!,
+      type: q.tf ? ("tf" as const) : ("mcq" as const),
       explanation: q.explanation, duplicate: dup.has(q.key),
       image: q.image ? `data:${q.image.mime};base64,${q.image.data.toString("base64")}` : null,
     })),
@@ -109,10 +111,12 @@ export async function commitTopicImport(ctx: Ctx, buf: Buffer, input: unknown) {
           const [img] = await tx.select({ id: schema.images.id }).from(schema.images).where(eq(schema.images.sha256, q.image.sha256));
           imageId = img!.id;
         }
+        const img = imageId ? { image: imageId } : {};
         await tx.insert(Q).values({
-          chapterId: opts.chapterId, topicId: topic!.id, topicPosition: q.number, type: "mcq", level: opts.level,
-          content: { type: "mcq", statement: q.statement, ...(imageId ? { image: imageId } : {}), options: q.options },
-          answerKey: { type: "mcq", correct: q.answer },
+          chapterId: opts.chapterId, topicId: topic!.id, topicPosition: q.number, type: q.tf ? "tf" : "mcq", level: opts.level,
+          ...(q.tf
+            ? { content: { type: "tf", statement: q.statement, ...img, statements: ["", "", "", ""] }, answerKey: { type: "tf", answers: q.tf } }
+            : { content: { type: "mcq", statement: q.statement, ...img, options: q.options }, answerKey: { type: "mcq", correct: q.answer } }),
           explanation: q.explanation || null,
         });
         dup.add(q.key); // cau trung trong cung file

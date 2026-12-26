@@ -8,6 +8,7 @@ import { listQuestions } from "@/services/questions";
 import { testCtx } from "./helpers";
 
 const FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/chuyen-de-mau.docx"));
+const LESSON_FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/bai-hoc-dung-sai.docx"));
 const TEXT_FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/chuyen-de-go-chu.docx"));
 
 describe("đọc file Word chuyên đề", () => {
@@ -52,6 +53,22 @@ describe("đọc file Word chuyên đề", () => {
     expect(r.warnings).toEqual([{ topic: "BÀI 2. BA ĐỊNH LUẬT NIU-TƠN", number: 3, message: expect.stringContaining("Không tìm thấy đáp án") }]);
   });
 
+  it("tên bài (kiểu Title) làm tiền tố chuyên đề; câu Đúng/Sai \"a Đ; b S…\"; đề tách 2 ảnh được ghép lại", async () => {
+    const r = await parseTopicDocx(LESSON_FIXTURE);
+    expect(r.topics.map((t) => [t.title, t.questions.map((q) => q.number)])).toEqual([
+      ["Bài 2. Các đại lượng điều hòa – Ví dụ minh họa", [1, 2]],
+      ["Bài 2. Các đại lượng điều hòa – Luyện tập", [1]],
+    ]);
+    const [q1, q2] = r.topics[0]!.questions;
+    expect(q1!.tf).toEqual([true, false, false, true]);
+    expect(q2!.tf).toBeNull();
+    expect(q2!.answer).toBe(2);
+    const { PNG } = await import("pngjs");
+    const img = PNG.sync.read(q1!.image!.data);
+    expect([img.width, img.height]).toEqual([4, 5]); // 2 + 3 dong ghep doc
+    expect(r.warnings.map((w) => w.message)).toEqual([expect.stringContaining("Ghép 2 ảnh")]);
+  });
+
   it("file hỏng báo lỗi rõ ràng", async () => {
     await expect(parseTopicDocx(Buffer.from("not a docx"))).rejects.toBeInstanceOf(WordFileError);
   });
@@ -84,6 +101,23 @@ describe("nhập chuyên đề & luyện theo chuyên đề", () => {
     expect(v.items.map((i) => i.content.type === "mcq" && i.content.options[1])).toEqual(["ngả người về phía sau.", "hướng xuống."]);
     expect(v.items[1]!.content.image).toBeTruthy();
     expect(JSON.stringify(v)).not.toMatch(/Quán tính|correct"?:\s*1/);
+  });
+
+  it("nhập câu Đúng/Sai có ảnh: lưu đúng dạng, chấm lũy tiến, không lộ đáp án trước khi kiểm tra", async () => {
+    const t = await testCtx();
+    const ch = t.chapters[7]!.id; // Ly 11 · Chuong 1
+    const prev = await previewTopicImport(t.ctx, LESSON_FIXTURE, ch);
+    expect(prev.topics[0]!.questions.map((q) => [q.type, q.answer])).toEqual([["tf", "ĐSSĐ"], ["mcq", "C"]]);
+    await commitTopicImport(t.ctx, LESSON_FIXTURE, { chapterId: ch });
+    const ov = await chapterOverview(t.ctx, t.studentId, ch);
+    const v = await startPractice(t.ctx, t.studentId, { topicId: ov.topics[0]!.id });
+    const tf = v.items[0]!;
+    expect(tf.content).toMatchObject({ type: "tf", statements: ["", "", "", ""] });
+    expect(tf.content.image).toBeTruthy();
+    expect(JSON.stringify(v)).not.toMatch(/answers|vmax/);
+    await saveAnswer(t.ctx, t.studentId, v.id, tf.questionId, { type: "tf", answers: [true, false, true, true] });
+    const checked = await checkPracticeItem(t.ctx, t.studentId, v.id, tf.questionId);
+    expect(checked.reveal!.result.earned).toBe(0.5); // dung 3/4 y
   });
 
   it("xem trước không ghi DB; nhập tạo chuyên đề + câu có ảnh; nhập lại không trùng", async () => {
