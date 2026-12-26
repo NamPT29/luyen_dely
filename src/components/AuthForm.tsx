@@ -27,7 +27,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           ))}
         </ul>
       </div>
-      <form className="space-y-5 p-8 sm:p-10" onSubmit={async (e) => {
+      <form method="post" className="space-y-5 p-8 sm:p-10" onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true); setError("");
         const f = Object.fromEntries(new FormData(e.currentTarget));
