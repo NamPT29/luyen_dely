@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const uuid = (v: string) => (/^[0-9a-f-]{36}$/i.test(v) ? v : undefined);
   const filter: QuestionFilter = {
     chapterId: uuid(f.chapter), topicId: uuid(f.topic),
-    kind: f.kind === "qualitative" || f.kind === "quantitative" || f.kind === "none" ? f.kind : undefined,
+    kind: f.kind === "qualitative" || f.kind === "quantitative" || f.kind === "exam" || f.kind === "none" ? f.kind : undefined,
     level: f.level ? Number(f.level) : undefined, type,
     active: f.status === "active" ? true : f.status === "hidden" ? false : undefined, search: f.q || undefined,
   };
@@ -42,7 +42,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     storageStats(c),
   ]);
   const usedPct = Math.round((storage.databaseBytes / STORAGE_LIMIT_BYTES) * 100);
-  const topicName = new Map(topics.map((t) => [t.id, (t.kind === "qualitative" ? "Định tính · " : "Định lượng · ") + t.title.replace(/^(Dạng [\d.]+)\..*$/, "$1")]));
+  const topicName = new Map(topics.map((t) => [t.id, (t.kind === "qualitative" ? "Định tính · " : t.kind === "exam" ? "Đề thi · " : "Định lượng · ") + t.title.replace(/^(Dạng [\d.]+)\..*$/, "$1")]));
   const name = new Map(chapters.map((x) => [x.id, `Lý ${x.grade} · ` + x.name.replace(/^Chương\s+(\d+)\.\s*/, "C$1. ")]));
   const sum = (pred: (r: (typeof counts)[number]) => boolean) => counts.filter(pred).reduce((s, r) => s + r.n, 0);
   const hasMore = qs.length > PAGE;

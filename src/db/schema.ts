@@ -29,7 +29,7 @@ export const topics = pgTable("topics", {
   id: uuid("id").primaryKey().defaultRandom(),
   chapterId: uuid("chapter_id").notNull().references(() => chapters.id),
   /** Cau hoi dinh tinh (giai thich, nhan biet) hay dinh luong (tinh toan). */
-  kind: text("kind", { enum: ["qualitative", "quantitative"] }).notNull().default("quantitative"),
+  kind: text("kind", { enum: ["qualitative", "quantitative", "exam"] }).notNull().default("quantitative"),
   title: text("title").notNull(),
   position: integer("position").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, FolderOpen, Layers } from "lucide-react";
 import type { AdminTree as Tree } from "@/services/topics";
 
-const KIND_LABEL = { qualitative: "Định tính", quantitative: "Định lượng" } as const;
+const KIND_LABEL = { qualitative: "Định tính", quantitative: "Định lượng", exam: "Đề thi" } as const;
 
 export interface TreeSel { chapter: string; kind: string; topic: string }
 

@@ -4,7 +4,9 @@ import { schema } from "@/db";
 import { badRequest, notFound } from "@/lib/http";
 import { imageKey, parseTopicDocx, textKey, type WordParseResult } from "@/lib/import/word";
 import type { Ctx } from "./context";
+import { upsertImages } from "./images";
 import { latestGraded } from "./attempts";
+import { notExamQuestion } from "./filters";
 
 const Q = schema.questions;
 const T = schema.topics;
@@ -58,6 +60,9 @@ export interface TopicImportPreview {
 /** Xem truoc: khong ghi DB. Anh tra ve dang data URL de admin soat. */
 export const TOPIC_KINDS = ["qualitative", "quantitative"] as const;
 export type TopicKind = (typeof TOPIC_KINDS)[number];
+/** Nhom "De thi": cau cua de thi nhap tu Word, khong hien o trang luyen chuyen de. */
+export const TREE_KINDS = [...TOPIC_KINDS, "exam"] as const;
+export { notExamQuestion } from "./filters";
 
 export async function previewTopicImport(ctx: Ctx, buf: Buffer, chapterId: string, kind: TopicKind = "quantitative"): Promise<TopicImportPreview> {
   const parsed = await parseTopicDocx(buf);
@@ -113,19 +118,7 @@ export async function commitTopicImport(ctx: Ctx, buf: Buffer, input: unknown) {
       }
     }
 
-    // anh: moi sha mot lan, ghi theo lo (~2MB/lo), roi doc lai id mot luot moi lo
-    const imgs = [...new Map(pending.filter((p) => p.q.image).map((p) => [p.q.image!.sha256, p.q.image!])).values()];
-    const imageId = new Map<string, string>();
-    for (let i = 0; i < imgs.length;) {
-      const batch: typeof imgs = [];
-      for (let bytes = 0; i < imgs.length && (batch.length === 0 || bytes + imgs[i]!.data.byteLength <= 2_000_000); i++) {
-        bytes += imgs[i]!.data.byteLength; batch.push(imgs[i]!);
-      }
-      await tx.insert(schema.images).values(batch.map((m) => ({ sha256: m.sha256, mime: m.mime, data: m.data }))).onConflictDoNothing();
-      const rows = await tx.select({ id: schema.images.id, sha: schema.images.sha256 }).from(schema.images)
-        .where(inArray(schema.images.sha256, batch.map((m) => m.sha256)));
-      for (const r of rows) imageId.set(r.sha, r.id);
-    }
+    const imageId = await upsertImages(tx as unknown as Ctx["db"], pending.flatMap((p) => (p.q.image ? [p.q.image] : [])));
 
     const rows: Row[] = pending.map(({ q, topicId }) => {
       const img = q.image ? { image: imageId.get(q.image.sha256)! } : {};
@@ -157,7 +150,7 @@ export async function listTopics(ctx: Ctx, chapterId?: string) {
 export async function chapterOverview(ctx: Ctx, userId: string, chapterId: string) {
   const [chapter] = await ctx.db.select().from(schema.chapters).where(eq(schema.chapters.id, chapterId));
   if (!chapter) throw notFound("Không tìm thấy chương");
-  const topics = (await listTopics(ctx, chapterId)).filter((t) => t.questionCount > 0);
+  const topics = (await listTopics(ctx, chapterId)).filter((t) => t.questionCount > 0 && t.kind !== "exam");
   const qs = await ctx.db.select({ id: Q.id, topicId: Q.topicId }).from(Q)
     .where(and(eq(Q.chapterId, chapterId), eq(Q.active, true), isNotNull(Q.topicId)));
   const topicOf = new Map(qs.map((q) => [q.id, q.topicId!]));
@@ -165,7 +158,7 @@ export async function chapterOverview(ctx: Ctx, userId: string, chapterId: strin
   const open = await ctx.db.select({ id: schema.attempts.id, topicId: schema.attempts.topicId }).from(schema.attempts)
     .where(and(eq(schema.attempts.userId, userId), eq(schema.attempts.status, "in_progress"), isNotNull(schema.attempts.topicId)));
   const looseCount = (await ctx.db.select({ n: sql<number>`count(*)::int` }).from(Q)
-    .where(and(eq(Q.chapterId, chapterId), eq(Q.active, true))))[0]?.n ?? 0;
+    .where(and(eq(Q.chapterId, chapterId), eq(Q.active, true), notExamQuestion)))[0]?.n ?? 0;
   return {
     chapter: { id: chapter.id, name: chapter.name, grade: chapter.grade },
     totalQuestions: looseCount,
@@ -191,12 +184,12 @@ export async function adminTree(ctx: Ctx) {
     .from(Q).groupBy(Q.chapterId, Q.topicId);
   const n = (pred: (c: (typeof counts)[number]) => boolean) => counts.filter(pred).reduce((s, c) => s + c.n, 0);
   return chapters.map((ch) => {
-    const kinds = TOPIC_KINDS.map((kind) => {
+    const kinds = TREE_KINDS.map((kind) => {
       const ts = topics.filter((t) => t.chapterId === ch.id && t.kind === kind)
         .map((t) => ({ id: t.id, title: t.title, total: n((c) => c.topicId === t.id) }))
         .filter((t) => t.total > 0);
       return { kind, total: ts.reduce((s, t) => s + t.total, 0), topics: ts };
-    });
+    }).filter((k) => k.kind !== "exam" || k.total > 0);
     return { id: ch.id, name: ch.name, grade: ch.grade, total: n((c) => c.chapterId === ch.id), loose: n((c) => c.chapterId === ch.id && !c.topicId), kinds };
   });
 }

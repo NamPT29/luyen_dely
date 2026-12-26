@@ -85,6 +85,20 @@ Khi nhập chọn loại câu hỏi: định tính hoặc định lượng; tran
 Có bước xem trước. Nhập lại cùng file chỉ thêm câu mới (nhận biết qua mã băm ảnh đề, hoặc nội dung chữ với đề gõ chữ). Ảnh lưu trong bảng `images`
 của Postgres. Học sinh mở trang chương để luyện từng chuyên đề theo đúng thứ tự và số câu trong tài liệu.
 
+## Đề thi (Word)
+
+Quản trị → Nhập câu hỏi → **Đề thi (Word)**. Một file có thể chứa nhiều đề:
+
+- Heading 1 `ĐỀ GIỮA HỌC KÌ 1 – SỐ 01` → một đề (tên hiện cho học sinh: `Vật lí 11 – Đề giữa học kì 1 – Số 01`).
+- Heading 2 `Phần I / Phần II / Phần III` → trắc nghiệm / Đúng–Sai / trả lời ngắn.
+  Mỗi câu: ảnh đề rồi dòng `Lời giải (đáp án: C)` / `(đáp án: Đ – S – Đ – Đ)` / `(đáp án: −8 cm)`.
+- Heading 2 `Bảng đáp án nhanh` dùng để đối chiếu; lệch với lời giải thì báo.
+- Trả lời ngắn: học sinh nhập số làm tròn ra đúng đáp án là được điểm (đáp án `57` nhận 56,5–57,5;
+  `0,195` nhận đến phần nghìn); đáp án viết theo π (`π/3 rad`) sai số 1%. Đáp án có `±`, `√`, `—` → bỏ câu khỏi đề.
+- Câu của đề nằm trong nhóm **Đề thi** của chương (cây quản trị), không hiện ở luyện chuyên đề
+  và không bị bốc khi luyện ngẫu nhiên theo chương. Nhập lại file thì bỏ qua đề trùng tên.
+- File trên ~4MB không gửi được qua Vercel: tách file theo đề hoặc nhập bằng script với `DATABASE_URL` của Neon.
+
 ## Excel
 
 Hàng 1 là tiêu đề: `type, chapter, level, statement, a, b, c, d, answer, tolerance, tolerance_type, unit, explanation`.

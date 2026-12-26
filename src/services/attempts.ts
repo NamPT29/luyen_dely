@@ -7,6 +7,7 @@ import { responseSchema } from "@/lib/schemas";
 import type { AnswerKey, GradeResult, PublicContent, Response, Scoring } from "@/lib/types";
 import { shuffle, type Ctx } from "./context";
 import { getDefaultScoring } from "./settings";
+import { notExamQuestion } from "./filters";
 
 const A = schema.attempts;
 const I = schema.attemptItems;
@@ -170,6 +171,7 @@ export async function startPractice(ctx: Ctx, userId: string, input: unknown): P
     eq(schema.questions.active, true),
     d.chapterId ? eq(schema.questions.chapterId, d.chapterId) : undefined,
     d.levels?.length ? inArray(schema.questions.level, d.levels) : undefined,
+    d.onlyWrong ? undefined : notExamQuestion, // cau de thi chi lam trong de
   ].filter((c) => c !== undefined);
   let pool = (await ctx.db.select({ id: schema.questions.id }).from(schema.questions).where(and(...conds))).map((r) => r.id);
   if (d.onlyWrong) {

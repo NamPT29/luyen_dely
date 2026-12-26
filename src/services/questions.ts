@@ -47,7 +47,7 @@ export async function getQuestion(ctx: Ctx, id: string) {
   return row;
 }
 
-export type KindFilter = "qualitative" | "quantitative" | "none";
+export type KindFilter = "qualitative" | "quantitative" | "exam" | "none";
 export interface QuestionFilter {
   chapterId?: string; topicId?: string;
   /** dinh tinh / dinh luong (theo chuyen de) hoac "none" = cau le khong thuoc chuyen de */
@@ -90,7 +90,7 @@ const selectionSchema = z.union([
   z.object({
     filter: z.object({
       chapterId: z.string().uuid().optional(), topicId: z.string().uuid().optional(),
-      kind: z.enum(["qualitative", "quantitative", "none"]).optional(),
+      kind: z.enum(["qualitative", "quantitative", "exam", "none"]).optional(),
       level: z.number().int().min(1).max(4).optional(), type: z.enum(["mcq", "tf", "numeric"]).optional(),
       active: z.boolean().optional(), search: z.string().max(200).optional(),
     }),

@@ -19,7 +19,7 @@ import { PNG } from "pngjs";
 
 export const MAX_DOCX_BYTES = 25 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
-const IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+export const IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
 export interface ParsedImage { mime: string; data: Buffer; sha256: string }
 export interface ParsedQuestion {
@@ -40,7 +40,7 @@ export interface ParsedTopic { title: string; questions: ParsedQuestion[] }
 export interface WordWarning { topic: string; number: number | null; message: string }
 export interface WordParseResult { topics: ParsedTopic[]; warnings: WordWarning[]; skippedNotes: number }
 
-const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+export const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 const norm = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
 /** Dau van tay cau hoi dang chu (dung chung khi doi chieu voi cau da co trong ngan hang). */
 export function textKey(statement: string, options: readonly string[]) {
@@ -51,7 +51,7 @@ export const imageKey = (sha256: string) => "img:" + sha256;
 export class WordFileError extends Error {}
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-function textOf(html: string): string {
+export function textOf(html: string): string {
   return html
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(td|th)>/gi, " | ")
@@ -91,7 +91,7 @@ function parseTf(s: string): ParsedQuestion["tf"] {
 }
 
 /** Ghep cac anh PNG theo chieu doc (de dai bi tach thanh 2 anh). null neu co anh khong phai PNG. */
-function stackPng(list: Buffer[]): Buffer | null {
+export function stackPng(list: Buffer[]): Buffer | null {
   try {
     const pngs = list.map((b) => PNG.sync.read(b));
     const out = new PNG({ width: Math.max(...pngs.map((p) => p.width)), height: pngs.reduce((n, p) => n + p.height, 0) });

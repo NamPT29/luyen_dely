@@ -1,4 +1,5 @@
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, ne } from "drizzle-orm";
+import { notExamQuestion } from "./filters";
 import { schema } from "@/db";
 import type { Ctx } from "./context";
 import { latestGraded, SAVE_GRACE_MS, submitAttempt } from "./attempts";
@@ -19,7 +20,7 @@ export async function studentDashboard(ctx: Ctx, userId: string) {
 
   const [chapters, perChapter, graded, attempts, exams] = await Promise.all([
     ctx.db.select().from(schema.chapters).orderBy(schema.chapters.grade, schema.chapters.position),
-    ctx.db.select({ chapterId: Q.chapterId, n: count() }).from(Q).where(eq(Q.active, true)).groupBy(Q.chapterId),
+    ctx.db.select({ chapterId: Q.chapterId, n: count() }).from(Q).where(and(eq(Q.active, true), notExamQuestion)).groupBy(Q.chapterId),
     latestGraded(ctx, userId),
     ctx.db.select({
       id: A.id, mode: A.mode, status: A.status, examId: A.examId, startedAt: A.startedAt, deadlineAt: A.deadlineAt,
@@ -42,7 +43,7 @@ export async function studentDashboard(ctx: Ctx, userId: string) {
   const openTopicIds = attempts.filter((a) => a.status === "in_progress" && a.topicId).map((a) => a.topicId!);
   const topicRows = openTopicIds.length ? await ctx.db.select({ id: schema.topics.id, title: schema.topics.title }).from(schema.topics).where(inArray(schema.topics.id, openTopicIds)) : [];
   const topicTitle = new Map(topicRows.map((t) => [t.id, t.title]));
-  const topicCounts = await ctx.db.select({ chapterId: schema.topics.chapterId, n: count() }).from(schema.topics).groupBy(schema.topics.chapterId);
+  const topicCounts = await ctx.db.select({ chapterId: schema.topics.chapterId, n: count() }).from(schema.topics).where(ne(schema.topics.kind, "exam")).groupBy(schema.topics.chapterId);
 
   return {
     stats: {

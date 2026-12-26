@@ -1,0 +1,98 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { schema } from "@/db";
+import { parseExamDocx, parseShortAnswer, parseTfAnswer } from "@/lib/import/exam";
+import { withinTolerance } from "@/lib/grading";
+import { saveAnswer, startExam, startPractice, submitAttempt } from "@/services/attempts";
+import { commitExamImport, previewExamImport } from "@/services/examImport";
+import { chapterOverview, adminTree } from "@/services/topics";
+import { testCtx } from "./helpers";
+
+const FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/de-thi-mau.docx"));
+
+describe("đọc đáp án đề thi", () => {
+  it("trả lời ngắn: số + đơn vị, ≈, \"a = 4\", π; sai số theo cách làm tròn của đáp án", () => {
+    expect(parseShortAnswer("−8 cm")).toEqual({ answer: -8, tolerance: { kind: "abs", value: 0.5 }, unit: "cm" });
+    expect(parseShortAnswer("≈ 17,3 cm/s")).toEqual({ answer: 17.3, tolerance: { kind: "abs", value: 0.05 }, unit: "cm/s" });
+    expect(parseShortAnswer("0,195 J")?.tolerance).toEqual({ kind: "abs", value: 0.0005 });
+    expect(parseShortAnswer("a = 4")).toMatchObject({ answer: 4, unit: "" });
+    expect(parseShortAnswer("81%")).toMatchObject({ answer: 81, unit: "%" });
+    expect(parseShortAnswer("A = 1 (đơn vị theo trục x)")).toMatchObject({ answer: 1, unit: "" });
+    const pi3 = parseShortAnswer("π/3 rad")!;
+    expect(pi3.tolerance.kind).toBe("rel");
+    expect(withinTolerance(1.05, pi3.answer, pi3.tolerance)).toBe(true);
+    expect(parseShortAnswer("1,3π rad")!.answer).toBeCloseTo(4.084, 3);
+    expect(parseShortAnswer("±2π√46 ≈ ±42,6 cm/s")).toBeNull();
+    expect(parseShortAnswer("—")).toBeNull();
+    expect(parseTfAnswer("Đ – S – Đ – Đ")).toEqual([true, false, true, true]);
+    expect(parseTfAnswer("Không làm được")).toBeNull();
+  });
+
+  it("tách từng đề, 3 phần, ghép ảnh; đối chiếu bảng đáp án nhanh", async () => {
+    const r = await parseExamDocx(FIXTURE);
+    expect(r.exams.map((e) => e.title)).toEqual(["Đề giữa học kì 1 – Số 01", "Đề giữa học kì 1 – Số 02"]);
+    const e = r.exams[0]!;
+    expect(e.questions.map((q) => [q.part, q.number, q.answer.type])).toEqual([
+      ["mcq", 1, "mcq"], ["tf", 1, "tf"], ["numeric", 1, "numeric"], ["numeric", 2, "numeric"], ["numeric", 3, "numeric"],
+    ]);
+    const msgs = r.warnings.filter((w) => w.exam === e.title).map((w) => `${w.part}${w.number}: ${w.message.replace(/ – (bỏ|nên|đang) .*$/, "")}`);
+    expect(msgs).toEqual([
+      "mcq2: Đáp án “—” không chấm tự động được",
+      expect.stringMatching(/^tf1: Ghép 2 ảnh/),
+      "tf1: Lời giải ghi “Đ – S – Đ – Đ” nhưng bảng đáp án nhanh ghi “Đ – S – Đ – S”",
+      "numeric4: Đáp án “±2√3 cm” không chấm tự động được",
+    ]);
+  });
+});
+
+describe("nhập đề thi", () => {
+  it("tạo đề theo thứ tự, câu nằm trong nhóm Đề thi, nhập lại không trùng; không lẫn vào luyện chuyên đề", async () => {
+    const t = await testCtx();
+    const ch = t.chapters[7]!; // Ly 11 · Chuong 1
+    const prev = await previewExamImport(t.ctx, FIXTURE, ch.id);
+    expect(prev.exams.map((e) => [e.title, e.counts, e.answers.mcq, e.answers.tf])).toEqual([
+      ["Vật lí 11 – Đề giữa học kì 1 – Số 01", { mcq: 1, tf: 1, numeric: 3 }, "C", ["ĐSĐĐ"]],
+      ["Vật lí 11 – Đề giữa học kì 1 – Số 02", { mcq: 1, tf: 1, numeric: 3 }, "C", ["ĐSĐĐ"]],
+    ]);
+    expect(JSON.stringify(prev)).not.toContain("data:image"); // xem truoc khong gui anh
+
+    const res = await commitExamImport(t.ctx, FIXTURE, { chapterId: ch.id });
+    expect(res).toMatchObject({ examsCreated: 2, examsSkipped: 0, questionsInserted: 9, questionsReused: 1 });
+    expect(await commitExamImport(t.ctx, FIXTURE, { chapterId: ch.id })).toMatchObject({ examsCreated: 0, examsSkipped: 2, questionsInserted: 0 });
+
+    const exams = await t.ctx.db.select().from(schema.exams);
+    expect(exams.map((e) => [e.title, e.durationMinutes, e.published])).toContainEqual(["Vật lí 11 – Đề giữa học kì 1 – Số 01", 50, true]);
+
+    // nhom "De thi" chi hien trong cay quan tri, khong hien o trang chuong / luyen ngau nhien
+    const tree = (await adminTree(t.ctx)).find((c) => c.id === ch.id)!;
+    expect(tree.kinds.find((k) => k.kind === "exam")).toMatchObject({ total: 9 });
+    const ov = await chapterOverview(t.ctx, t.studentId, ch.id);
+    expect(ov.topics).toEqual([]);
+    expect(ov.totalQuestions).toBe(0);
+    await expect(startPractice(t.ctx, t.studentId, { chapterId: ch.id, count: 10 })).rejects.toThrow("Không có câu hỏi phù hợp");
+  });
+
+  it("làm đề: không lộ đáp án trước khi nộp; chấm Đ/S lũy tiến và trả lời ngắn theo sai số", async () => {
+    const t = await testCtx();
+    const ch = t.chapters[7]!;
+    await commitExamImport(t.ctx, FIXTURE, { chapterId: ch.id });
+    const [exam] = await t.ctx.db.select().from(schema.exams).where(eq(schema.exams.title, "Vật lí 11 – Đề giữa học kì 1 – Số 01"));
+    const v = await startExam(t.ctx, t.studentId, exam!.id);
+    expect(v.items.map((i) => i.content.type)).toEqual(["mcq", "tf", "numeric", "numeric", "numeric"]);
+    expect(v.items[2]!.content).toMatchObject({ unit: "cm" });
+    const raw = JSON.stringify(v);
+    expect(raw).not.toMatch(/answerKey|"answers"|"correct"|tolerance|LOI-GIAI-MAT/);
+
+    const [mcq, tf, n1, n2, n3] = v.items;
+    await saveAnswer(t.ctx, t.studentId, v.id, mcq!.questionId, { type: "mcq", choice: 2 });
+    await saveAnswer(t.ctx, t.studentId, v.id, tf!.questionId, { type: "tf", answers: [true, false, true, false] });
+    await saveAnswer(t.ctx, t.studentId, v.id, n1!.questionId, { type: "numeric", value: "-8,3" });
+    await saveAnswer(t.ctx, t.studentId, v.id, n2!.questionId, { type: "numeric", value: "1,05" });
+    await saveAnswer(t.ctx, t.studentId, v.id, n3!.questionId, { type: "numeric", value: "5" });
+    const done = await submitAttempt(t.ctx, t.studentId, v.id);
+    expect(done.items.map((i) => i.reveal!.result.earned)).toEqual([0.25, 0.5, 0.25, 0.25, 0]);
+    expect(JSON.stringify(done)).toContain("LOI-GIAI-MAT-1"); // sau khi nop moi thay loi giai
+  });
+});

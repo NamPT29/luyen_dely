@@ -13,7 +13,7 @@ export interface QuestionRow {
   chapterName: string; type: keyof typeof TYPE_LABEL; level: number;
 }
 export interface DeleteFilter {
-  chapterId?: string; topicId?: string; kind?: "qualitative" | "quantitative" | "none"; level?: number; type?: "mcq" | "tf" | "numeric"; active?: boolean; search?: string;
+  chapterId?: string; topicId?: string; kind?: "qualitative" | "quantitative" | "exam" | "none"; level?: number; type?: "mcq" | "tf" | "numeric"; active?: boolean; search?: string;
 }
 
 type Target = { kind: "ids"; ids: string[] } | { kind: "filter" };
