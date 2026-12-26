@@ -58,7 +58,9 @@ describe("đọc file Word chuyên đề", () => {
     expect(r.topics.map((t) => [t.title, t.questions.map((q) => q.number)])).toEqual([
       ["Bài 2. Các đại lượng điều hòa – Ví dụ minh họa", [1, 2]],
       ["Bài 2. Các đại lượng điều hòa – Luyện tập", [1]],
+      ["Bài 2. Các đại lượng điều hòa – Bài tập rèn luyện", [1]],
     ]);
+    expect(r.topics[2]!.questions[0]!.answer).toBe(3);
     const [q1, q2] = r.topics[0]!.questions;
     expect(q1!.tf).toEqual([true, false, false, true]);
     expect(q2!.tf).toBeNull();
@@ -69,6 +71,7 @@ describe("đọc file Word chuyên đề", () => {
     // "dap an: a) T = 4 s" va "dap an: A = 4 cm" khong phai phuong an A -> bo qua, khong cham nham
     expect(r.warnings.map((w) => [w.number, w.message.split(" – ")[0]])).toEqual([
       [1, expect.stringContaining("Ghép 2 ảnh")], [2, "Không tìm thấy đáp án A/B/C/D"], [3, "Không tìm thấy đáp án A/B/C/D"],
+      [4, "Không tìm thấy đáp án A/B/C/D"], // "C cach A 14 cm" la ten diem, khong phai phuong an C
     ]);
   });
 
