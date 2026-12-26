@@ -38,7 +38,8 @@ const SOLUTION_RE = /^(?:Lời giải|Hướng dẫn giải|Giải)\s*\((?:đáp
 
 /** "D", "D (theo huong dan)" -> 3 */
 export function parseMcqAnswer(raw: string): 0 | 1 | 2 | 3 | null {
-  const m = raw.trim().match(/^([ABCD])(?![\p{L}\d])(?!\s*[=≈])/u);
+  // "A hoac B", "A/B", "A, B": cau co 2 dap an dung -> khong cham tu dong (tra null de bo cau)
+  const m = raw.trim().match(/^([ABCD])(?![\p{L}\d])(?!\s*[=≈])(?!\s*(?:hoặc|hay|và|\/|,|;)\s*[ABCD](?![\p{L}\d]))/iu);
   return m ? (LETTERS.indexOf(m[1]!) as 0 | 1 | 2 | 3) : null;
 }
 

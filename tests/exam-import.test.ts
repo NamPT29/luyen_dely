@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { schema } from "@/db";
-import { parseExamDocx, parseShortAnswer, parseTfAnswer } from "@/lib/import/exam";
+import { parseExamDocx, parseMcqAnswer, parseShortAnswer, parseTfAnswer } from "@/lib/import/exam";
 import { withinTolerance } from "@/lib/grading";
 import { saveAnswer, startExam, startPractice, submitAttempt } from "@/services/attempts";
 import { commitExamImport, previewExamImport } from "@/services/examImport";
@@ -14,6 +14,10 @@ import { testCtx } from "./helpers";
 const FIXTURE = readFileSync(path.resolve(__dirname, "fixtures/de-thi-mau.docx"));
 
 describe("đọc đáp án đề thi", () => {
+  it("trắc nghiệm: 1 đáp án; \"A hoặc B\" (đề lỗi, 2 đáp án) thì không chấm tự động", () => {
+    expect(["D", "D (theo hướng dẫn)", "B.", "C – theo video"].map(parseMcqAnswer)).toEqual([3, 3, 1, 2]);
+    expect(["A hoặc B", "A/B", "A, C", "B hay D", "A = 2 J", "Đáp án khác"].map(parseMcqAnswer)).toEqual([null, null, null, null, null, null]);
+  });
   it("trả lời ngắn: số + đơn vị, ≈, \"a = 4\", π; sai số theo cách làm tròn của đáp án", () => {
     expect(parseShortAnswer("−8 cm")).toEqual({ answer: -8, tolerance: { kind: "abs", value: 0.5 }, unit: "cm" });
     expect(parseShortAnswer("≈ 17,3 cm/s")).toEqual({ answer: 17.3, tolerance: { kind: "abs", value: 0.05 }, unit: "cm/s" });
