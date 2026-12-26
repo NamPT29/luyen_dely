@@ -9,7 +9,8 @@ import { adminTree, listTopics } from "@/services/topics";
 import { AdminTree, kindLabel } from "@/components/admin/AdminTree";
 import { QuestionTable } from "@/components/admin/QuestionTable";
 import { EmptyState, LEVEL_LABEL, PageHeader, StatCard, TYPE_LABEL } from "@/components/ui";
-import { CheckCircle2, EyeOff, Layers } from "lucide-react";
+import { CheckCircle2, Database, EyeOff, Layers } from "lucide-react";
+import { STORAGE_LIMIT_BYTES, formatBytes, storageStats } from "@/services/storage";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Ngân hàng câu hỏi" };
@@ -31,14 +32,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     active: f.status === "active" ? true : f.status === "hidden" ? false : undefined, search: f.q || undefined,
   };
   const filtered = !!(f.chapter || f.kind || f.topic || f.level || f.type || f.status || f.q);
-  const [qs, chapters, counts, topics, total, tree] = await Promise.all([
+  const [qs, chapters, counts, topics, total, tree, storage] = await Promise.all([
     listQuestions(c, { ...filter, limit: PAGE + 1, offset: (f.page - 1) * PAGE }),
     listChapters(c),
     questionCounts(c),
     listTopics(c),
     filtered ? countQuestions(c, filter) : Promise.resolve(null),
     adminTree(c),
+    storageStats(c),
   ]);
+  const usedPct = Math.round((storage.databaseBytes / STORAGE_LIMIT_BYTES) * 100);
   const topicName = new Map(topics.map((t) => [t.id, (t.kind === "qualitative" ? "Định tính · " : "Định lượng · ") + t.title.replace(/^(Dạng [\d.]+)\..*$/, "$1")]));
   const name = new Map(chapters.map((x) => [x.id, `Lý ${x.grade} · ` + x.name.replace(/^Chương\s+(\d+)\.\s*/, "C$1. ")]));
   const sum = (pred: (r: (typeof counts)[number]) => boolean) => counts.filter(pred).reduce((s, r) => s + r.n, 0);
@@ -54,12 +57,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <PageHeader title="Ngân hàng câu hỏi" description="Thêm, sửa, ẩn câu hỏi. Câu bị ẩn không xuất hiện trong đề mới nhưng vẫn giữ trong bài đã làm."
         actions={<><Link href="/admin/import" className="btn-secondary"><Upload className="size-4" />Nhập câu hỏi</Link><Link href="/admin/questions/new" className="btn"><Plus className="size-4" />Thêm câu hỏi</Link></>} />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard icon={Layers} label="Tổng số câu" value={sum(() => true)} />
         <StatCard icon={CheckCircle2} label="Đang dùng" value={sum((r) => r.active)} tone="green" />
         <StatCard icon={EyeOff} label="Đang ẩn" value={sum((r) => !r.active)} tone="slate" />
         <StatCard icon={FileQuestion} label="TN · Đ/S · Trả lời ngắn" tone="violet"
           value={<span className="text-xl">{sum((r) => r.active && r.type === "mcq")} · {sum((r) => r.active && r.type === "tf")} · {sum((r) => r.active && r.type === "numeric")}</span>} />
+        <StatCard icon={Database} label="Dung lượng CSDL" tone={usedPct >= 80 ? "red" : usedPct >= 50 ? "amber" : "slate"}
+          value={<span className="text-xl">{formatBytes(storage.databaseBytes)}</span>}
+          hint={`${usedPct}% của ${formatBytes(STORAGE_LIMIT_BYTES)} (Neon miễn phí) · ảnh ${formatBytes(storage.images.bytes)}`} />
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">

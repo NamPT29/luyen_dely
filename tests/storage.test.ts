@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { schema } from "@/db";
 import { getAttemptView, purgeStalePractice, saveAnswer, startPractice, submitAttempt } from "@/services/attempts";
 import { updateQuestion } from "@/services/questions";
+import { formatBytes, storageStats } from "@/services/storage";
 import { addQ, mcq, testCtx } from "./helpers";
 
 const KEY = { type: "mcq", correct: 2 } as const;
@@ -90,5 +91,17 @@ describe("lớp 10, 11, 12", () => {
     expect(chs.filter((c) => c.grade === 11).map((c) => c.position)).toEqual([1, 2, 3, 4]);
     expect(new Set(chs.map((c) => c.name)).size).toBe(chs.length); // nhap Excel theo ten chuong khong bi nham lop
     expect(chs[1]!.name).toBe("Chương 2. Động học"); // thu tu lop 10 giu nguyen
+  });
+});
+
+describe("dung lượng CSDL", () => {
+  it("đọc được tổng dung lượng, từng bảng và ảnh", async () => {
+    const t = await testCtx();
+    await t.ctx.db.insert(schema.images).values({ sha256: "x", mime: "image/png", data: Buffer.alloc(5000, 1) });
+    const s = await storageStats(t.ctx);
+    expect(s.databaseBytes).toBeGreaterThan(0);
+    expect(s.tables.map((x) => x.name)).toEqual(expect.arrayContaining(["questions", "images", "attempt_items"]));
+    expect(s.images).toEqual({ count: 1, bytes: 5000 });
+    expect(formatBytes(1536 * 1024)).toBe("1,5 MB");
   });
 });

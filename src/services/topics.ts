@@ -97,6 +97,9 @@ export async function commitTopicImport(ctx: Ctx, buf: Buffer, input: unknown) {
     const [{ pos } = { pos: 0 }] = await tx.select({ pos: max(T.position) }).from(T).where(eq(T.chapterId, opts.chapterId)) as { pos: number | null }[];
     let nextPos = (pos ?? 0) + 1;
 
+    // Gop lenh ghi: CSDL o xa may chu nen moi luot goi ton thoi gian; file 250 cau van nhap kip.
+    type Row = typeof Q.$inferInsert;
+    const pending: { q: (typeof parsed.topics)[number]["questions"][number]; topicId: string }[] = [];
     for (const t of parsed.topics) {
       let [topic] = await tx.select().from(T).where(and(eq(T.chapterId, opts.chapterId), eq(T.kind, opts.kind), eq(T.title, t.title)));
       if (!topic) {
@@ -105,24 +108,37 @@ export async function commitTopicImport(ctx: Ctx, buf: Buffer, input: unknown) {
       }
       for (const q of t.questions) {
         if (dup.has(q.key)) { duplicates++; continue; }
-        let imageId: string | undefined;
-        if (q.image) {
-          await tx.insert(schema.images).values({ sha256: q.image.sha256, mime: q.image.mime, data: q.image.data }).onConflictDoNothing();
-          const [img] = await tx.select({ id: schema.images.id }).from(schema.images).where(eq(schema.images.sha256, q.image.sha256));
-          imageId = img!.id;
-        }
-        const img = imageId ? { image: imageId } : {};
-        await tx.insert(Q).values({
-          chapterId: opts.chapterId, topicId: topic!.id, topicPosition: q.number, type: q.tf ? "tf" : "mcq", level: opts.level,
-          ...(q.tf
-            ? { content: { type: "tf", statement: q.statement, ...img, statements: ["", "", "", ""] }, answerKey: { type: "tf", answers: q.tf } }
-            : { content: { type: "mcq", statement: q.statement, ...img, options: q.options }, answerKey: { type: "mcq", correct: q.answer } }),
-          explanation: q.explanation || null,
-        });
         dup.add(q.key); // cau trung trong cung file
-        inserted++;
+        pending.push({ q, topicId: topic!.id });
       }
     }
+
+    // anh: moi sha mot lan, ghi theo lo (~2MB/lo), roi doc lai id mot luot moi lo
+    const imgs = [...new Map(pending.filter((p) => p.q.image).map((p) => [p.q.image!.sha256, p.q.image!])).values()];
+    const imageId = new Map<string, string>();
+    for (let i = 0; i < imgs.length;) {
+      const batch: typeof imgs = [];
+      for (let bytes = 0; i < imgs.length && (batch.length === 0 || bytes + imgs[i]!.data.byteLength <= 2_000_000); i++) {
+        bytes += imgs[i]!.data.byteLength; batch.push(imgs[i]!);
+      }
+      await tx.insert(schema.images).values(batch.map((m) => ({ sha256: m.sha256, mime: m.mime, data: m.data }))).onConflictDoNothing();
+      const rows = await tx.select({ id: schema.images.id, sha: schema.images.sha256 }).from(schema.images)
+        .where(inArray(schema.images.sha256, batch.map((m) => m.sha256)));
+      for (const r of rows) imageId.set(r.sha, r.id);
+    }
+
+    const rows: Row[] = pending.map(({ q, topicId }) => {
+      const img = q.image ? { image: imageId.get(q.image.sha256)! } : {};
+      return {
+        chapterId: opts.chapterId, topicId, topicPosition: q.number, type: q.tf ? "tf" : "mcq", level: opts.level,
+        ...(q.tf
+          ? { content: { type: "tf", statement: q.statement, ...img, statements: ["", "", "", ""] }, answerKey: { type: "tf", answers: q.tf } }
+          : { content: { type: "mcq", statement: q.statement, ...img, options: q.options }, answerKey: { type: "mcq", correct: q.answer } }),
+        explanation: q.explanation || null,
+      } as Row;
+    });
+    for (let i = 0; i < rows.length; i += 200) await tx.insert(Q).values(rows.slice(i, i + 200));
+    inserted = rows.length;
     return { inserted, duplicates, topicsCreated, warnings: parsed.warnings.length };
   });
 }

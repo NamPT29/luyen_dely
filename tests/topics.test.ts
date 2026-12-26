@@ -77,6 +77,18 @@ describe("đọc file Word chuyên đề", () => {
     ]);
   });
 
+  it("đề là ảnh + dòng \"Đáp án X. …\"; tên tài liệu không có \"Bài N\" làm tên chuyên đề", async () => {
+    const r = await parseTopicDocx(readFileSync(path.resolve(__dirname, "fixtures/dap-an-sau-anh.docx")));
+    expect(r.topics.map((t) => [t.title, t.questions.map((q) => [q.number, "ABCD"[q.answer]])])).toEqual([
+      ["250 câu trắc nghiệm Dòng điện", [[1, "A"], [2, "B"]]],
+    ]);
+    expect(r.topics[0]!.questions[1]!.explanation).toBe("I = q/t.\n⚠ Đáp án in là D.");
+    expect(r.warnings.map((w) => [w.number, w.message.split(" – ")[0]])).toEqual([[3, "Không tìm thấy đáp án A/B/C/D"]]); // "A = 2 J"
+    const o = await parseTopicDocx(readFileSync(path.resolve(__dirname, "fixtures/on-tap-khong-tieu-de.docx")));
+    expect(o.topics.map((t) => [t.title, t.questions.length])).toEqual([["Ôn tập Dòng điện", 1]]);
+    expect(o.warnings).toEqual([]); // khong con "Chua phan dang"
+  });
+
   it("file hỏng báo lỗi rõ ràng", async () => {
     await expect(parseTopicDocx(Buffer.from("not a docx"))).rejects.toBeInstanceOf(WordFileError);
   });

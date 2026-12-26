@@ -70,6 +70,10 @@ const SOLUTION_RE = /^(?:Lời giải|Hướng dẫn giải|Hướng dẫn|Giả
 // Kieu 2 (de go chu): "Cau 3. <loi dan>", "A. ...", ..., "Dap an: B", "Giai: ..."
 const TEXT_QUESTION_RE = /^Câu\s*(\d+)\s*[.:)]\s*([\s\S]*)$/i;
 const ANSWER_LINE_RE = /^Đáp án\s*:?\s*([ABCD])\b/i;
+// de la anh, ngay duoi la "Dap an B. <giai thich>" (khong co dong "Loi giai")
+const IMAGE_ANSWER_RE = /^Đáp án\s*:?\s*([ABCD])(?![\p{L}\d])(?!\s*[=≈≠<>≤≥])\s*[.:)]?\s*(.*)$/iu;
+// ten muc chung chung -> dung ten bai/ten tai lieu lam ten chuyen de
+const GENERIC_SECTION_RE = /^(?:Đề(?: bài)?(?: và (?:lời giải|đáp án))?|Lời giải|Đáp án và lời giải)$/i;
 // "dap an: C" / "dap an trong PDF: d" -> phuong an; khong nhan y nho "dap an: a) T = 4 s" hay dai luong "dap an: A = 4 cm"
 // ... hay ten diem "dap an: C cach A 14 cm" (chu cai roi den mot tu)
 const ANSWER_RE = /đáp án[^:]*:\s*([ABCD])(?![\p{L}\d])(?!\s*[=≈≠<>≤≥)])(?!\s+\p{L})/iu;
@@ -105,6 +109,8 @@ function lessonOf(docTitle: string): string | null {
   const m = docTitle.match(/Bài\s*(\d+)\s*[:.–-]\s*(.+)$/i);
   return m ? `Bài ${m[1]}. ${m[2]!.trim()}` : null;
 }
+/** Tieu de tai lieu khong co "Bai N": "Chuong 4 – On tap Dong dien" -> "On tap Dong dien". */
+const docNameOf = (docTitle: string) => docTitle.replace(/^Chương\s*\d+\s*[:.–-]\s*/i, "").trim() || null;
 /** Bo khoang so cau o cuoi tieu de muc: "Luyen tap (Bai 1–25)" -> "Luyen tap", "Bai tap Cau 1–20" -> "Bai tap". */
 const cleanSection = (t: string) =>
   t.replace(/\s*\((?:(?:Bài|Câu|Ví dụ)\s*)?\d+\s*[–-]\s*\d+[^()]*\)\s*$/i, "")
@@ -153,7 +159,19 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
   let skippedNotes = 0;
   let h1: string | null = null;
   let lesson: string | null = null;
-  const withLesson = (t: string) => (lesson ? `${lesson} – ${cleanSection(t)}` : t);
+  let docName: string | null = null; // tieu de tai lieu, khi khong co dang "Bai N"
+  const withLesson = (t: string) => {
+    const s = cleanSection(t);
+    if (GENERIC_SECTION_RE.test(s) && (lesson ?? docName)) return (lesson ?? docName)!;
+    return lesson ? `${lesson} – ${s}` : t;
+  };
+  // cau nam truoc tieu de muc dau tien: xep vao ten tai lieu neu co
+  const currentTopic = () => {
+    if (title) return title;
+    if (lesson ?? docName) return (lesson ?? docName)!;
+    orphans++;
+    return "Chưa phân dạng";
+  };
   let title: string | null = null;
   let pendingImages: number[] = [];
   const seq = new Map<string, number>();
@@ -224,7 +242,11 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     const inner = m[2]!;
     const imageIds = [...inner.matchAll(/<img[^>]*src="img:(\d+)"/g)].map((x) => Number(x[1]));
     const text = textOf(inner);
-    if (m[0].startsWith('<p class="doc-title"')) { lesson = lessonOf(text) ?? lesson; continue; }
+    if (m[0].startsWith('<p class="doc-title"')) {
+      const l = lessonOf(text);
+      if (l) lesson = l; else docName ??= docNameOf(text);
+      continue;
+    }
 
     if (tag === "h1" || tag === "h2" || tag === "h3") {
       flush(); pendingImages = [];
@@ -243,15 +265,14 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     if (tag !== "p" && !cur) continue;
 
     const head = tag === "p" ? text.match(SOLUTION_HEAD_RE) : null;
-    const curIsText = (cur as Cur | null)?.text ?? false;
+    const curIsText: boolean = (cur as Cur | null)?.text ?? false;
     const sol: RegExpMatchArray | null = tag === "p" && !head && pendingImages.length && !curIsText ? text.match(SOLUTION_RE) : null;
     if (head || sol) {
       flush();
       const paren: string = (head ? head[2] : sol![1]) ?? "";
       const tf = parseTf(paren.replace(/^[^:]*:/, ""));
       const am = tf ? null : paren.match(ANSWER_RE);
-      const topic = title ?? "Chưa phân dạng";
-      if (!title) orphans++;
+      const topic = currentTopic();
       cur = {
         topic, number: nextNumber(topic, head ? Number(head[1]) : undefined),
         answer: am ? LETTERS.indexOf(am[1]!.toUpperCase()) : null, tf,
@@ -261,11 +282,22 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
       pendingImages = [];
       continue;
     }
+    if (tag === "p" && pendingImages.length && !curIsText && /^Đáp án\b/i.test(text)) {
+      flush();
+      const ia = text.match(IMAGE_ANSWER_RE); // null: "Dap an A = 2 J" -> canh bao khong co phuong an
+      const rest = ia ? ia[2]!.trim() : text;
+      const topic = currentTopic();
+      cur = {
+        topic, number: nextNumber(topic), answer: ia ? LETTERS.indexOf(ia[1]!.toUpperCase()) : null, tf: null, essay: false,
+        images: pendingImages, lines: rest ? [rest] : [], text: false, stem: [], options: [], phase: "solution",
+      };
+      pendingImages = [];
+      continue;
+    }
     const tq = tag === "p" ? text.match(TEXT_QUESTION_RE) : null;
     if (tq) {
       flush();
-      const topic = title ?? "Chưa phân dạng";
-      if (!title) orphans++;
+      const topic = currentTopic();
       cur = {
         topic, number: nextNumber(topic, Number(tq[1])), answer: null, tf: null, essay: false,
         images: pendingImages, lines: [], text: true, stem: tq[2]!.trim() ? [tq[2]!.trim()] : [], options: [], phase: "stem",
