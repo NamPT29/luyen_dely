@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ArrowRight, BookOpen, CheckCircle2, ChevronDown, ChevronRight, PlayCircle, Shuffle } from "lucide-react";
 import type { ChapterOverview } from "@/services/topics";
 import { EmptyState, Progress } from "./ui";
+import { groupLessons } from "@/lib/lessons";
 
 type Topic = ChapterOverview["topics"][number];
 type Kind = "qualitative" | "quantitative";
@@ -13,12 +14,6 @@ const KINDS: { key: Kind; label: string; hint: string }[] = [
   { key: "quantitative", label: "Định lượng", hint: "Bài tập tính toán" },
   { key: "qualitative", label: "Định tính", hint: "Hiểu bản chất, giải thích hiện tượng" },
 ];
-
-/** "Bai 1. Dai cuong … – Dang 1 … – Vi du" -> nhom "Bai 1. Dai cuong …", muc "Dang 1 … – Vi du". */
-function splitLesson(title: string) {
-  const m = title.match(/^(Bài\s*\d+\.\s.*?)\s+–\s+(.+)$/);
-  return m ? { lesson: m[1]!, section: m[2]! } : { lesson: null, section: title };
-}
 
 const sum = (ts: Topic[], f: (t: Topic) => number) => ts.reduce((s, t) => s + f(t), 0);
 const isDone = (t: Topic) => t.total > 0 && t.correctCount >= t.total;
@@ -43,17 +38,7 @@ export function ChapterTopics({ data }: { data: ChapterOverview }) {
 
   // nhom chuyen de theo bai, giu dung thu tu
   const groups = useMemo(() => {
-    // cung "Bai N" thi chung 1 khoi du chuyen de duoc nhap sau (vd. bo Dung/Sai them vao cuoi)
-    const out: { lesson: string | null; items: (Topic & { section: string })[] }[] = [];
-    const byLesson = new Map<string, (typeof out)[number]>();
-    for (const t of data.topics.filter((x) => x.kind === kind)) {
-      const { lesson, section } = splitLesson(t.title);
-      const last = out[out.length - 1];
-      const g = lesson ? byLesson.get(lesson) : last && last.lesson === null ? last : undefined;
-      if (g) g.items.push({ ...t, section });
-      else { const n = { lesson, items: [{ ...t, section }] }; out.push(n); if (lesson) byLesson.set(lesson, n); }
-    }
-    return out;
+    return groupLessons(data.topics.filter((x) => x.kind === kind));
   }, [data.topics, kind]);
   // mo san: nhom co bai dang lam, neu khong thi nhom dau tien chua xong
   const openIdx = Math.max(0, groups.findIndex((g) => g.items.some((t) => t.inProgressId)) >= 0
