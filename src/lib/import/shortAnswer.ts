@@ -16,8 +16,8 @@ export function parseShortAnswer(raw: string): ShortAnswer | null {
   const pw = s.match(/^([+\-−]?\d+(?:[.,]\d+)?)\s*[.·×x]\s*10([⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)(?![⁰¹²³⁴⁵⁶⁷⁸⁹])\s*(.*)$/u);
   if (pw) {
     const rest = cleanUnit(pw[3]!);
-    // ", hướng xuống", "→ A", ".Q": con chu/bieu thuc phia sau -> khong ro dap an
-    if (rest === null || /\d\s*[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]|[,;→⇒]|^[.·]\s*\p{L}/u.test(rest)) return null;
+    // ".Q": bieu thuc phia sau -> khong ro dap an
+    if (rest === null || /\d\s*[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]|^[.·]\s*\p{L}/u.test(rest)) return null;
     return { ...absAnswer(pw[1]!), unit: `×10${pw[2]}${rest ? ` ${rest}` : ""}` };
   }
   // con lai: "10⁵ Pa", "π(0,2.10⁻³)²", "4.10^5" -> khong cham tu dong
@@ -39,7 +39,8 @@ export function parseShortAnswer(raw: string): ShortAnswer | null {
 /** Bo ghi chu trong ngoac co dau cach phia truoc ("10 V (xem ⚠)"), giu "J/(kg.K)"; con so khac phia sau -> null. */
 function cleanUnit(raw: string): string | null {
   const unit = raw.replace(/(^|\s)\(.*?\)/g, "").trim();
-  return /\d/.test(unit) ? null : unit;
+  // con so khac, hoac chu phia sau ("0,02 N, nằm ngang", "0,138 T; F đi vào", "→ A") -> khong ro dap an
+  return /\d|[,;→⇒]/.test(unit) ? null : unit;
 }
 
 /** Sai so nua don vi cua chu so cuoi: "17,3" -> ±0,05. */

@@ -30,6 +30,8 @@ describe("đọc đáp án đề thi", () => {
     expect(parseShortAnswer("p1 = 10⁵ Pa")).toBeNull();
     expect(parseShortAnswer("F ≈ 7,3.10⁻¹⁷ N, hướng xuống")).toBeNull();
     expect(parseShortAnswer("U_MN = 4,5.10⁹.Q")).toBeNull();
+    expect(parseShortAnswer("F = 0,02 N, nằm ngang, ra xa phía nguồn")).toBeNull();
+    expect(parseShortAnswer("0,138 T; F đi vào mặt hình")).toBeNull();
     expect(parseShortAnswer("S = π(0,2.10⁻³)²")).toBeNull();
     expect(parseShortAnswer("p = 2NkT/V")).toBeNull();
     expect(parseShortAnswer("x ≈ 909 cm³")).toMatchObject({ answer: 909, unit: "cm³" });

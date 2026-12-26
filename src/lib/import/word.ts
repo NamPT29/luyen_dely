@@ -226,7 +226,7 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
       const all = [...explanation.matchAll(CHOOSE_RE)];
       if (all.length) answer = LETTERS.indexOf(all[all.length - 1]![1]!.toUpperCase());
     }
-    if (q.flawed) return warn("Đáp án ghi ⚠ đề lỗi / trùng phương án – bỏ qua để không chấm oan");
+    if (q.flawed) return warn("Đáp án có ghi chú ⚠ (đề lỗi, đáp án tranh cãi hoặc không phương án nào đúng) – bỏ qua để không chấm oan");
     // de trac nghiem nhung khong phuong an nao dung (dap an ghi bang so): hoc sinh thay A–D ma phai go so -> bo
     if (q.numeric && /phương án/i.test(explanation)) return warn("Đề có phương án A–D nhưng đáp án là số (không phương án nào đúng) – bỏ qua");
     if (q.essay) return warn("Câu tự luận (không có đáp án trắc nghiệm) – bỏ qua");
@@ -304,8 +304,9 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
       const body: string = numSol ? paren : paren.replace(/^[^:]*:\s*/, "");
       // "A 310 K; B 353 K; C 77 K" (dien gia tri cho diem A, B, C) khong phai trac nghiem
       const labelled: boolean = /^[ABCD]\s*[=:]?\s*[−-]?\d[^;]*;\s*[ABCD]\s*[=:]?\s*[−-]?\d/.test(body);
-      // "A (⚠ de loi)", "D (⚠ trung voi C)": cau loi -> khong cham
-      const flawed: boolean = /⚠/.test(body) && /lỗi|trùng|sai đề|không có đáp án/i.test(body);
+      // ⚠ trong dap an bao dap an co van de: "A (⚠ de loi)", "D (⚠ trung voi C)", "C (⚠ video chon D)",
+      // "D (⚠ dung la 5,7·10⁻⁹ Wb)", "A (B cung dung) ⚠" -> khong cham. Ghi chu kieu "D (12 lít) ⚠" (de in nham so) van giu.
+      const flawed: boolean = /⚠/.test(body) && /lỗi|trùng|sai đề|không có (đáp án|phương án)|video chọn|thầy chọn|đúng là|cũng đúng|hình vẽ sai|hỏi lại/i.test(body);
       const am0: RegExpMatchArray | null = tf || labelled ? null : numSol ? paren.match(/^([ABCD])(?![\p{L}\d])(?!\s*[=≈≠<>≤≥])/u) : paren.match(ANSWER_RE);
       const am: RegExpMatchArray | null = flawed ? null : am0;
       // tra loi ngan: chi voi de la anh, dap an la 1 so (+ don vi)
