@@ -59,6 +59,7 @@ describe("đọc file Word chuyên đề", () => {
       ["Bài 2. Các đại lượng điều hòa – Ví dụ minh họa", [1, 2]],
       ["Bài 2. Các đại lượng điều hòa – Luyện tập", [1]],
       ["Bài 2. Các đại lượng điều hòa – Bài tập rèn luyện", [1]],
+      ["Bài 2. Các đại lượng điều hòa – Level 1", [2]],
     ]);
     expect(r.topics[2]!.questions[0]!.answer).toBe(3);
     const [q1, q2] = r.topics[0]!.questions;
@@ -72,6 +73,7 @@ describe("đọc file Word chuyên đề", () => {
     expect(r.warnings.map((w) => [w.number, w.message.split(" – ")[0]])).toEqual([
       [1, expect.stringContaining("Ghép 2 ảnh")], [2, "Không tìm thấy đáp án A/B/C/D"], [3, "Không tìm thấy đáp án A/B/C/D"],
       [4, "Không tìm thấy đáp án A/B/C/D"], // "C cach A 14 cm" la ten diem, khong phai phuong an C
+      [1, "Không tìm thấy đáp án A/B/C/D"], // "A ≈ 1,16.10⁶ J" la cong A, khong phai phuong an A
     ]);
   });
 

@@ -72,7 +72,7 @@ const TEXT_QUESTION_RE = /^Câu\s*(\d+)\s*[.:)]\s*([\s\S]*)$/i;
 const ANSWER_LINE_RE = /^Đáp án\s*:?\s*([ABCD])\b/i;
 // "dap an: C" / "dap an trong PDF: d" -> phuong an; khong nhan y nho "dap an: a) T = 4 s" hay dai luong "dap an: A = 4 cm"
 // ... hay ten diem "dap an: C cach A 14 cm" (chu cai roi den mot tu)
-const ANSWER_RE = /đáp án[^:]*:\s*([ABCD])(?![\p{L}\d])(?!\s*[=)])(?!\s+\p{L})/iu;
+const ANSWER_RE = /đáp án[^:]*:\s*([ABCD])(?![\p{L}\d])(?!\s*[=≈≠<>≤≥)])(?!\s+\p{L})/iu;
 const CHOOSE_RE = /(?:Chọn|→\s*Chọn)\s*(?:đáp án\s*)?([ABCD])\b/gi;
 // ghi chu cua nguoi soan ve cach giai (khong phai noi dung bai): bo
 const NOTE_RE = /^Lưu ý:\s*câu này (?:mình tự giải|chưa chụp)/i;
@@ -110,7 +110,8 @@ const cleanSection = (t: string) =>
   t.replace(/\s*\((?:(?:Bài|Câu|Ví dụ)\s*)?\d+\s*[–-]\s*\d+[^()]*\)\s*$/i, "")
     // "(1.1–1.14)", "(Bai 9, 10, 4)", "(de danh so 1, 5, 6, 7, 7)": danh sach so cau o cuoi
     .replace(/\s*\((?:[^()\d]*\s)?\d+(?:[.,]\d+)*(?:\s*(?:[–,-]|và)\s*\d+(?:[.,]\d+)*)*\)\s*$/i, "")
-    .replace(/(^|\s+)(Ví dụ)\s*\d+\s*[–-]\s*\d+\s*$/i, "$1$2").replace(/\s+(?:Câu|Bài|Ví dụ)\s*\d+\s*[–-]\s*\d+\s*$/i, "").trim() || t;
+    .replace(/(^|\s+)(Ví dụ)\s*\d+\s*[–-]\s*\d+\s*$/i, "$1$2").replace(/\s+(?:Câu|Bài|Ví dụ)\s*\d+\s*[–-]\s*\d+\s*$/i, "")
+    .replace(/[\s,;:–-]+$/, "").trim() || t;
 
 /** Tach "A. x  B. y" (mot hoac nhieu phuong an tren cung dong), theo dung thu tu A->D. */
 function splitOptions(text: string, from: number): { idx: number; text: string }[] | null {
