@@ -223,7 +223,8 @@ export async function parseTopicDocx(buf: Buffer): Promise<WordParseResult> {
     const explanation = q.lines.join("\n").trim();
     let answer = q.tf || q.numeric ? 0 : q.answer;
     if (answer == null && !q.essay) {
-      const all = [...explanation.matchAll(CHOOSE_RE)];
+      // khong lay "Chọn X" tu ghi chu ⚠ ("⚠ … Video chọn A …"): do la y kien khac, khong phai dap an
+      const all = [...q.lines.filter((l) => !l.trim().startsWith("⚠")).join("\n").matchAll(CHOOSE_RE)];
       if (all.length) answer = LETTERS.indexOf(all[all.length - 1]![1]!.toUpperCase());
     }
     if (q.flawed) return warn("Đáp án có ghi chú ⚠ (đề lỗi, đáp án tranh cãi hoặc không phương án nào đúng) – bỏ qua để không chấm oan");

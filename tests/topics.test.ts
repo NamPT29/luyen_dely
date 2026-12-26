@@ -109,8 +109,9 @@ describe("đọc file Word chuyên đề", () => {
     ]);
     expect(qs[0]!.numeric!.tolerance).toEqual({ kind: "abs", value: 0.5 });
     expect(qs[0]!.image!.mime).toBe("image/jpeg"); // 2 anh JPEG ghep thanh 1
-    expect(r.warnings.map((w) => [w.number, w.message.split(" ")[0]])).toEqual([[1, "Ghép"], [3, "Không"], [4, "Đáp"], [5, "Không"], [7, "Không"], [8, "Đề"]]);
+    expect(r.warnings.map((w) => [w.number, w.message.split(" ")[0]])).toEqual([[1, "Ghép"], [3, "Không"], [4, "Đáp"], [5, "Không"], [7, "Không"], [8, "Đề"], [9, "Không"], [10, "Đáp"]]);
     // 7: dap so ghi "⚠" (dang tranh cai); 8: de co phuong an A–D nhung khong phuong an nao dung
+    // 9: "Chọn C" chi nam trong ghi chu ⚠ -> khong lay lam dap an; 10: "C (⚠ video chọn D)" -> dap an tranh cai
   });
 
   it("file hỏng báo lỗi rõ ràng", async () => {
