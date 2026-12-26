@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlarmClock, ArrowRight, BookMarked, ChevronRight, ClipboardList, Layers, RotateCcw, Sparkles } from "lucide-react";
+import { AlarmClock, ArrowRight, BookMarked, ChevronDown, ChevronRight, ClipboardList, Layers, RotateCcw, Sparkles } from "lucide-react";
 import type { GradeCounts, StudentDashboard } from "@/services/dashboard";
 import { shortExamTitle, termLabel } from "@/lib/terms";
 import { fmt } from "../ui";
@@ -47,10 +47,15 @@ export function Home({ name, data, counts, grade }: { name: string; data: Studen
       </section>
 
       {data.inProgress.length > 0 && (
-        <section aria-labelledby="dang-lam">
-          <h2 id="dang-lam" className="mb-3 text-lg font-semibold text-slate-900">Làm tiếp</h2>
-          <div className="grid gap-3 md:grid-cols-2">
-            {data.inProgress.slice(0, 4).map((a) => (
+        <details className="group/dl">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 shadow-sm transition select-none hover:bg-amber-100 [&::-webkit-details-marker]:hidden">
+            <AlarmClock className="size-4" />
+            Bài đang làm dở
+            <span className="grid min-w-5 place-items-center rounded-full bg-amber-500 px-1.5 text-xs text-white">{data.inProgress.length}</span>
+            <ChevronDown className="size-4 transition group-open/dl:rotate-180" />
+          </summary>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            {data.inProgress.map((a) => (
               <Link key={a.id} href={`/attempts/${a.id}`} className="group card flex min-w-0 items-center gap-4 border-amber-200 bg-amber-50/60 p-4 transition hover:shadow-md">
                 <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700">{a.mode === "exam" ? <AlarmClock className="size-5" /> : <Layers className="size-5" />}</span>
                 <span className="min-w-0 flex-1">
@@ -61,7 +66,7 @@ export function Home({ name, data, counts, grade }: { name: string; data: Studen
               </Link>
             ))}
           </div>
-        </section>
+        </details>
       )}
 
       <section aria-labelledby="chon-lop">
